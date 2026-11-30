@@ -231,16 +231,17 @@ or changing the exploit sources.
 release assets plus the **latest** ShadowMountPlus release, caching verified
 digest sidecars in `build/deps/` for offline rebuilds. kstuff and etaHEN are
 **vendored** under `payloads/default/` instead: etaHEN has no public release
-binary, and the default chain now ships drakmor's `kstuff-1.15-dr-test4.elf`,
-a test build distributed outside GitHub Releases. The script verifies the
-vendored kstuff's pinned SHA-256, then stages everything under
-`third_party/ps5-unified-autoloader/payloads/` (the staged kstuff keeps the
-canonical `kstuff.elf` name the embedder derives symbols from). See
+binary, and the default chain now ships EchoStretch's `kstuff-ng` v1.00
+(`payloads/default/kstuff.elf`), pinned from the official release asset. The
+script verifies the vendored kstuff's pinned SHA-256, then stages everything
+under `third_party/ps5-unified-autoloader/payloads/` (the staged kstuff keeps
+the canonical `kstuff.elf` name the embedder derives symbols from). See
 `payloads/default/kstuff-VENDOR.md` for provenance, hash and update steps.
-This kstuff is still the **kstuff-lite** lineage (drakmor's 1.15 DR build), not
-the separate full kstuff project embedded by etaHEN (`etaHEN/kstuff`, forked
-from `EchoStretch/kstuff`); etaHEN's own kstuff stays disabled by the config
-template. The unified autoloader ELF is **built locally** (`make autoload-elf`)
+kstuff-ng is a new design by EchoStretch, not the older full kstuff project
+embedded by etaHEN (`etaHEN/kstuff`, forked from `EchoStretch/kstuff`);
+etaHEN's own kstuff stays disabled by the config template.
+
+The unified autoloader ELF is **built locally** (`make autoload-elf`)
 from the vendored sources — it is no longer downloaded from an upstream release
 — so it can embed the default chain: vendored kstuff and etaHEN with its config
 template, latest ShadowMountPlus, and Payload Manager as the manager UI. Native

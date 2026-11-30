@@ -17,12 +17,11 @@ PLDMGR_REPO="itsPLK/ps5-payload-manager"
 PLDMGR_TAG="v0.6.3"
 PLDMGR_DEST="$ROOT/build/deps/pldmgr.elf"
 
-# Default-chain kstuff (no autoload.txt): vendored, like etaHEN. drakmor's
-# 1.15-dr-test4 build is a test binary shared through the scene (Discord),
-# not a tagged GitHub release, so it is committed under payloads/default/
-# to keep builds reproducible and offline.
-KSTUFF_VENDORED="$ROOT/payloads/default/kstuff-1.15-dr-test4.elf"
-KSTUFF_SHA256="2acac07e93192856f15cf9dcac645c821ea20c9d2a75438ebcfd988f739828be"
+# Default-chain kstuff (no autoload.txt): vendored, like etaHEN. EchoStretch's
+# kstuff-ng v1.00 release asset is pinned under payloads/default/ so builds
+# embed the exact tested bytes and stay reproducible and offline.
+KSTUFF_VENDORED="$ROOT/payloads/default/kstuff.elf"
+KSTUFF_SHA256="bcd6374418c96c1c52cee0bc2d1940e45d997e4ecd4f81ef032db65ca9aa195c"
 
 # ShadowMountPlus is the only default-chain payload still fetched as a
 # release: always the latest official one, by design.

@@ -3,8 +3,8 @@
 *.bin
 *.o
 # Vendored default-chain payloads are repo assets, not build outputs: etaHEN
-# has no public release binary, and kstuff 1.15-dr-test4 is a test build
-# distributed outside GitHub Releases. The default chain builds from these copies.
+# has no public release binary, and kstuff-ng is pinned to its official v1.00
+# release asset. The default chain builds from these copies.
 !payloads/default/*.elf
 
 # Generated installer registry, version and metadata

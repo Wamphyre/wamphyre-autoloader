@@ -2,6 +2,21 @@
 
 All notable changes to this project will be documented in this file.
 
+## [v0.7.7] - 2026-11-30
+
+### Default payload chain
+
+* **kstuff replaced with EchoStretch's Kstuff NG v1.00.** The new design
+  integrates the FPKG method for firmware 12.00–13.60 (by AsakuraFuuko,
+  integrated by drakmor) and replaces the drakmor 1.15 DR test builds. It
+  remains the first payload in the chain.
+* **kstuff-ng is vendored.** `payloads/default/kstuff.elf` pins the official
+  v1.00 release asset; `tools/download_deps.sh` verifies its SHA-256 before
+  staging it, so builds stay reproducible and offline. See
+  `payloads/default/kstuff-VENDOR.md` for provenance and update steps.
+* ShadowMountPlus 1.7beta12, Payload Manager v0.6.3 and the vendored etaHEN
+  remain unchanged.
+
 ## [v0.7.6] - 2026-11-28
 
 ### Default payload chain
