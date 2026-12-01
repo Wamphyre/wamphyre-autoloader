@@ -1,49 +1,54 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
   <defs>
-    <radialGradient id="moon" cx="42%" cy="38%" r="72%">
-      <stop offset="0%" stop-color="#f0564a"/>
-      <stop offset="45%" stop-color="#c22a25"/>
-      <stop offset="100%" stop-color="#6d0f14"/>
+    <radialGradient id="disk" cx="36%" cy="30%" r="82%">
+      <stop offset="0%" stop-color="#3a4a86"/>
+      <stop offset="52%" stop-color="#1c2650"/>
+      <stop offset="100%" stop-color="#070b16"/>
     </radialGradient>
-    <radialGradient id="moonShade" cx="50%" cy="50%" r="50%">
+    <radialGradient id="diskShade" cx="50%" cy="50%" r="50%">
       <stop offset="0%" stop-color="#000000" stop-opacity="0"/>
-      <stop offset="78%" stop-color="#000000" stop-opacity="0"/>
-      <stop offset="100%" stop-color="#2b0508" stop-opacity="0.55"/>
+      <stop offset="76%" stop-color="#000000" stop-opacity="0"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.55"/>
     </radialGradient>
-    <linearGradient id="bat" x1="512" y1="270" x2="512" y2="795" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#171720"/>
-      <stop offset="100%" stop-color="#05050a"/>
+    <linearGradient id="segA" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#a5f3fc"/>
+      <stop offset="55%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#2563eb"/>
     </linearGradient>
+    <linearGradient id="segB" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#1d4ed8"/>
+    </linearGradient>
+    <linearGradient id="segC" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#2563eb"/>
+      <stop offset="100%" stop-color="#1e3a8a"/>
+    </linearGradient>
+    <linearGradient id="bat" x1="512" y1="270" x2="512" y2="795" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0b0b16"/>
+      <stop offset="100%" stop-color="#000000"/>
+    </linearGradient>
+    <filter id="neon" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="9"/>
+    </filter>
   </defs>
-  <g>
-    <circle cx="512" cy="512" r="470" fill="url(#moon)"/>
-    <circle cx="512" cy="512" r="470" fill="url(#moonShade)"/>
-    <path fill="url(#bat)" d="
-      M 452 384
-      L 414 276
-      L 484 358
-      C 500 342 524 342 540 358
-      L 610 276
-      L 572 384
-      C 588 396 598 406 604 420
-      C 730 352 860 330 925 322
-      L 942 310
-      C 932 344 918 370 900 390
-      C 878 500 840 570 780 600
-      Q 745 662 658 626
-      Q 622 692 562 652
-      C 574 680 588 704 594 722
-      C 578 736 545 756 512 762
-      C 479 756 446 736 430 722
-      C 436 704 450 680 462 652
-      Q 402 692 366 626
-      Q 279 662 244 600
-      C 184 570 146 500 124 390
-      C 106 370 92 344 82 310
-      L 99 322
-      C 164 330 294 352 420 420
-      C 426 406 436 396 452 384
-      Z"/>
+
+  <circle cx="512" cy="512" r="440.0" fill="url(#disk)"/>
+  <circle cx="512" cy="512" r="440.0" fill="url(#diskShade)"/>
+
+  <!-- loading track + moving segments -->
+  <circle cx="512" cy="512" r="480.0" fill="none" stroke="#1e293b" stroke-width="24" stroke-opacity="0.55"/>
+    <path fill="none" stroke="url(#segA)" stroke-width="24.0" stroke-linecap="round" stroke-opacity="1.0" d="M 752.00 96.31 A 480.0 480.0 0 0 1 992.00 512.00"/>
+    <path fill="none" stroke="url(#segB)" stroke-width="24.0" stroke-linecap="round" stroke-opacity="0.92" d="M 752.00 927.69 A 480.0 480.0 0 0 1 272.00 927.69"/>
+    <path fill="none" stroke="url(#segC)" stroke-width="24.0" stroke-linecap="round" stroke-opacity="0.78" d="M 32.00 512.00 A 480.0 480.0 0 0 1 272.00 96.31"/>
+
+  <!-- vampire keyline -->
+  <circle cx="512" cy="512" r="422" fill="none" stroke="#b91c1c" stroke-width="3" stroke-opacity="0.5"/>
+
+  <g transform="translate(512 532) scale(0.7) translate(-512 -532)">
+    <!-- bat backlight -->
+    <path d="M 452 384 L 414 276 L 484 358 C 500 342 524 342 540 358 L 610 276 L 572 384 C 588 396 598 406 604 420 C 730 352 860 330 925 322 L 942 310 C 932 344 918 370 900 390 C 878 500 840 570 780 600 Q 745 662 658 626 Q 622 692 562 652 C 574 680 588 704 594 722 C 578 736 545 756 512 762 C 479 756 446 736 430 722 C 436 704 450 680 462 652 Q 402 692 366 626 Q 279 662 244 600 C 184 570 146 500 124 390 C 106 370 92 344 82 310 L 99 322 C 164 330 294 352 420 420 C 426 406 436 396 452 384 Z" fill="#38bdf8" opacity="0.45" filter="url(#neon)" transform="translate(0 -12)"/>
+    <!-- bat -->
+    <path d="M 452 384 L 414 276 L 484 358 C 500 342 524 342 540 358 L 610 276 L 572 384 C 588 396 598 406 604 420 C 730 352 860 330 925 322 L 942 310 C 932 344 918 370 900 390 C 878 500 840 570 780 600 Q 745 662 658 626 Q 622 692 562 652 C 574 680 588 704 594 722 C 578 736 545 756 512 762 C 479 756 446 736 430 722 C 436 704 450 680 462 652 Q 402 692 366 626 Q 279 662 244 600 C 184 570 146 500 124 390 C 106 370 92 344 82 310 L 99 322 C 164 330 294 352 420 420 C 426 406 436 396 452 384 Z" fill="url(#bat)"/>
   </g>
 </svg>

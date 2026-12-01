@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Generate all derived icon assets from assets/icon.svg at build time.
 
-The master SVG is a full-bleed blood moon with a bat silhouette, no padding
-and no background, so every generated asset gets a dark background and ~10%
-padding added.
+The master SVG is a night moon disk with a bat silhouette and an orbiting
+autoload ring, on a transparent background, so every generated asset gets a
+dark background and ~10% padding added.
 
 Outputs:
   assets/icon0.png                        PS5 homescreen icon (512x512)
@@ -27,7 +27,7 @@ ICON0 = os.path.join(ROOT, "assets", "icon0.png")
 ICON_ICO = os.path.join(ROOT, "assets", "icon.ico")
 
 VIEWBOX = 1024
-ART_RADIUS = 475.0  # outermost extent of the master art (wing tips)
+ART_RADIUS = 492.0  # outermost extent of the master art (outer autoload ring)
 PAD_FRACTION = 0.1
 SCALE = (1.0 - 2.0 * PAD_FRACTION) * (VIEWBOX / 2.0) / ART_RADIUS
 TRANSLATE = VIEWBOX * (1.0 - SCALE) / 2.0
