@@ -1,12 +1,12 @@
-# Wamphyre vendor note — kstuff-ng v1.00
+# Wamphyre vendor note — kstuff-ng v1.01
 
 `kstuff.elf` is **vendored as a binary**, like `etaHEN.elf` in this
 directory. It is not downloaded at build time.
 
 ## What it is
 
-- **Payload:** Kstuff NG 1.00 by EchoStretch (the ELF prints
-  `Welcome To Kstuff NG 1.00`).
+- **Payload:** Kstuff NG 1.01 by EchoStretch (the ELF prints
+  `Welcome To Kstuff NG 1.01`).
 - **Design:** EchoStretch's new kstuff implementation, built on the work of
   sleirsgoevy and the wider kstuff contributors. It supports firmware
   1.00&ndash;13.60; the native FPKG method for 12.00&ndash;13.60 comes from
@@ -22,7 +22,7 @@ directory. It is not downloaded at build time.
 ## Why it is vendored
 
 This build is an official release, not a scene-only test binary:
-[EchoStretch/kstuff-ng v1.00](https://github.com/EchoStretch/kstuff-ng/releases/tag/v1.00)
+[EchoStretch/kstuff-ng v1.01](https://github.com/EchoStretch/kstuff-ng/releases/tag/v1.01)
 publishes the exact asset `kstuff.elf`. It is still committed here, like
 etaHEN, so every build of this repository embeds the same tested bytes,
 without network access or a moving upstream asset.
@@ -31,9 +31,9 @@ without network access or a moving upstream asset.
 
 ```
 file:    kstuff.elf
-size:    1,997,032 bytes
-sha256:  bcd6374418c96c1c52cee0bc2d1940e45d997e4ecd4f81ef032db65ca9aa195c
-release: https://github.com/EchoStretch/kstuff-ng/releases/tag/v1.00
+size:    1,966,248 bytes
+sha256:  44eccc2eb8e7869f5d89bb0092970ba1ef9aa0a66f7d31c46c68ba533b69a44c
+release: https://github.com/EchoStretch/kstuff-ng/releases/tag/v1.01
 ```
 
 `tools/download_deps.sh` verifies this hash before staging the binary as

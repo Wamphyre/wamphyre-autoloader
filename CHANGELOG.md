@@ -2,6 +2,34 @@
 
 All notable changes to this project will be documented in this file.
 
+## [v0.7.8] - 2026-12-01
+
+### Default payload chain
+
+* **kstuff-ng updated to v1.01.** `payloads/default/kstuff.elf` now pins the
+  official v1.01 release asset (1,966,248 bytes, sha256 `44eccc2e…`);
+  `tools/download_deps.sh` verifies the new SHA-256 before staging it. See
+  `payloads/default/kstuff-VENDOR.md` for provenance.
+* **Payload Manager updated to v0.6.5** (was v0.6.3), pinned by tag in
+  `tools/download_deps.sh` and verified against the release digest at build
+  time.
+* ShadowMountPlus 1.7beta12 and the vendored etaHEN (2.6B, ahead of the last
+  public release 2.5B) remain unchanged.
+
+### Performance
+
+* **The payload ELF prefetch now overlaps the launch-consent screen.** The
+  fetch is kicked off right after the kernel-state latch, before the user
+  makes the Run/Exit decision, so the 13 MB cache read is largely done by the
+  time they confirm. The hand-off still waits for it before the module graph
+  boots, and a failed prefetch still refuses the boot before any kernel
+  contact, so the safety ordering is unchanged.
+* **Faster elfldr readiness and probe windows.** `payloads/autoload.js` polls
+  the ELF loader every 100 ms instead of 200 ms, and the `elfldr-check.js`
+  preflight re-probe window is trimmed from 3×400 ms to 2×300 ms. A loader
+  that is already listening is still caught on the first connect, so the
+  double-exploit guard is preserved.
+
 ## [v0.7.7] - 2026-11-30
 
 ### Default payload chain

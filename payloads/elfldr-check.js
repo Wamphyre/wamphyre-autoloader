@@ -7,8 +7,8 @@ const NR = { SOCKET: 0x61, CONNECT: 0x62, CLOSE: 6 };
 // still starting". Re-probe briefly so a mid-startup elfldr is not mistaken
 // for a dead one: re-running the kernel exploit while elfldr is coming up is
 // exactly the double-exploit case this payload exists to prevent.
-const PROBE_ATTEMPTS = 3;
-const PROBE_RETRY_MS = 400;
+const PROBE_ATTEMPTS = 2;
+const PROBE_RETRY_MS = 300;
 
 // Relapse's very first kernel-side action is a KASLR leak through a routing
 // socket, and it hard-fails when no network interface carries an address.

@@ -97,7 +97,7 @@ function pointer(low) {
   assert(!absent.summary.stopped);
   assert(absent.text.indexOf('kernel marker') < absent.text.indexOf('autoload marker'));
   assert.deepEqual(absent.calls.map(call => call.nr),
-    [0x61, 0x62, 6, 0x61, 0x62, 6, 0x61, 0x62, 6]);
+    [0x61, 0x62, 6, 0x61, 0x62, 6]);
 
   // A loader that is mid-startup accepts within the probe window: the queue
   // stops instead of re-running the kernel exploit over a live loader.
@@ -117,7 +117,7 @@ function pointer(low) {
   assert.equal(never.summary.failed, 0);
   assert(!never.summary.stopped);
   assert.deepEqual(never.calls.map(call => call.nr),
-    [0x61, 0x62, 6, 0x61, 0x62, 6, 0x61, 0x62, 6]);
+    [0x61, 0x62, 6, 0x61, 0x62, 6]);
 
   // Relapse chain: no interface with an address means a precise, non-retryable
   // stop before the kernel payload ever runs.

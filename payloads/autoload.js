@@ -124,7 +124,7 @@ return async function (api) {
     for (let attempt = 0; attempt < 50; attempt++) {
       fd = await connect(api);
       if (fd >= 0) break;
-      await new Promise(resolve => setTimeout(resolve, 200));
+      await new Promise(resolve => setTimeout(resolve, 100));
     }
     if (fd < 0) throw new Error("The ELF loader did not start on port 9021.");
     let sent = 0;

@@ -14,14 +14,14 @@ ELFLDR_DEST="$ROOT/build/deps/elfldr.elf"
 # Payload Manager, embedded by the unified autoloader as the chain's manager UI
 PLDMGR_SUBMODULE="$ROOT/third_party/ps5-unified-autoloader/third_party/ps5-payload-manager"
 PLDMGR_REPO="itsPLK/ps5-payload-manager"
-PLDMGR_TAG="v0.6.3"
+PLDMGR_TAG="v0.6.5"
 PLDMGR_DEST="$ROOT/build/deps/pldmgr.elf"
 
 # Default-chain kstuff (no autoload.txt): vendored, like etaHEN. EchoStretch's
-# kstuff-ng v1.00 release asset is pinned under payloads/default/ so builds
+# kstuff-ng v1.01 release asset is pinned under payloads/default/ so builds
 # embed the exact tested bytes and stay reproducible and offline.
 KSTUFF_VENDORED="$ROOT/payloads/default/kstuff.elf"
-KSTUFF_SHA256="bcd6374418c96c1c52cee0bc2d1940e45d997e4ecd4f81ef032db65ca9aa195c"
+KSTUFF_SHA256="44eccc2eb8e7869f5d89bb0092970ba1ef9aa0a66f7d31c46c68ba533b69a44c"
 
 # ShadowMountPlus is the only default-chain payload still fetched as a
 # release: always the latest official one, by design.

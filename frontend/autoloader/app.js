@@ -211,6 +211,71 @@ if (canStore) {
   }
 }
 
+// ===================== payload ELF prefetch (started early) =====================
+// The chain pages ship the ELF as a sibling AppCache entry instead of ~17 MB
+// of base64 inside the HTML, so the page parses in ~1.3 MB and the WebProcess
+// holds the ELF as bytes, not text. The fetch is kicked off here, right after
+// the kernel-state latch and before the consent screen, so the 13 MB read
+// overlaps the single decision the user has to make. It must still finish
+// before anything touches the kernel (a fetch issued after the kernel exploit
+// never returns); the hand-off near the end of this file awaits it and refuses
+// the boot on failure. Pages that embed the ELF (the PC setup host) serve it
+// inline after the exploit and skip this entirely.
+var ELF_FETCH_ATTEMPTS = 3;
+var ELF_FETCH_RETRY_MS = 800;
+
+function autoloadElfName() {
+  try {
+    var payloads = (window.STANDALONE && window.STANDALONE.payloads) || [];
+    for (var i = 0; i < payloads.length; i++) {
+      var entry = payloads[i];
+      if (entry && typeof entry.path === 'string' && /autoload\.js$/.test(entry.path) &&
+          Array.isArray(entry.args) && entry.args[0])
+        return entry.args[0];
+    }
+  } catch (error) {}
+  return null;
+}
+
+function elfEmbeddedInPage(name) {
+  try {
+    return !!(name && window.EMBEDDED_BINARIES && window.EMBEDDED_BINARIES[name]);
+  } catch (error) {
+    return false;
+  }
+}
+
+async function prefetchElfBytes(name) {
+  for (var attempt = 1; attempt <= ELF_FETCH_ATTEMPTS; attempt++) {
+    try {
+      var response = await fetch(name);
+      if (response.ok) {
+        var candidate = await response.arrayBuffer();
+        // The ELF header is checked again in autoload.js before anything is
+        // sent; refusing here keeps a corrupt cache entry from costing a
+        // kernel run that could never deliver its payload.
+        if (candidate.byteLength >= 0x1000 &&
+            new DataView(candidate).getUint32(0, true) === 0x464c457f)
+          return candidate;
+      }
+    } catch (error) {}
+    if (attempt < ELF_FETCH_ATTEMPTS) {
+      if (!terminal) update(0, 'Loading the payload ELF (' + attempt + '/' + ELF_FETCH_ATTEMPTS + ')...');
+      await new Promise(function (resolve) { setTimeout(resolve, ELF_FETCH_RETRY_MS); });
+    }
+  }
+  return null;
+}
+
+var elfName = autoloadElfName();
+var elfFetchPromise = null;
+if (elfName && !elfEmbeddedInPage(elfName)) {
+  elfFetchPromise = prefetchElfBytes(elfName);
+  // A declined launch leaves this promise unobserved; keep its rejection from
+  // surfacing as an unhandled rejection while the page is being torn down.
+  elfFetchPromise.catch(function () {});
+}
+
 // ===================== launch consent =====================
 // The one screen shown before anything runs: the module graph has not
 // booted, so nothing has touched the kernel or the WebKit stage. A console
@@ -635,63 +700,15 @@ var observer = new MutationObserver(function (records) {
 });
 observer.observe(output, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class'] });
 
-// ===================== payload ELF prefetch =====================
-// Last stop before the module graph boots: the whole UI, the latch and the
-// consent gate are already in place, so the only thing left is the ELF. The
-// chain pages ship it as a sibling AppCache entry instead of ~17 MB of base64
-// inside the HTML -- the page parses in ~1.3 MB and the WebProcess holds the
-// ELF as bytes, not text, while the exploit runs. The fetch must happen
-// before anything touches the kernel, because a network fetch issued after
-// the kernel exploit never returns (the loader documents exactly this for
-// its kexp binaries), and a failed prefetch refuses the boot the same way
-// the latch does: no WebKit run, no kernel contact, nothing armed, nothing
-// to clean up. Pages that embed the ELF (the PC setup host) serve it inline
-// after the exploit and skip this entirely.
-var ELF_FETCH_ATTEMPTS = 3;
-var ELF_FETCH_RETRY_MS = 800;
-
-function autoloadElfName() {
-  try {
-    var payloads = (window.STANDALONE && window.STANDALONE.payloads) || [];
-    for (var i = 0; i < payloads.length; i++) {
-      var entry = payloads[i];
-      if (entry && typeof entry.path === 'string' && /autoload\.js$/.test(entry.path) &&
-          Array.isArray(entry.args) && entry.args[0])
-        return entry.args[0];
-    }
-  } catch (error) {}
-  return null;
-}
-
-function elfEmbeddedInPage(name) {
-  try {
-    return !!(name && window.EMBEDDED_BINARIES && window.EMBEDDED_BINARIES[name]);
-  } catch (error) {
-    return false;
-  }
-}
-
-var elfName = autoloadElfName();
-if (elfName && !elfEmbeddedInPage(elfName)) {
-  var elfBuffer = null;
-  for (var elfAttempt = 1; elfAttempt <= ELF_FETCH_ATTEMPTS && !elfBuffer; elfAttempt++) {
-    try {
-      var elfResponse = await fetch(elfName);
-      if (elfResponse.ok) {
-        var elfCandidate = await elfResponse.arrayBuffer();
-        // The ELF header is checked again in autoload.js before anything is
-        // sent; refusing here keeps a corrupt cache entry from costing a
-        // kernel run that could never deliver its payload.
-        if (elfCandidate.byteLength >= 0x1000 &&
-            new DataView(elfCandidate).getUint32(0, true) === 0x464c457f)
-          elfBuffer = elfCandidate;
-      }
-    } catch (error) {}
-    if (!elfBuffer && elfAttempt < ELF_FETCH_ATTEMPTS) {
-      update(0, 'Loading the payload ELF (' + elfAttempt + '/' + ELF_FETCH_ATTEMPTS + ')...');
-      await new Promise(function (resolve) { setTimeout(resolve, ELF_FETCH_RETRY_MS); });
-    }
-  }
+// ===================== payload ELF hand-off =====================
+// The fetch was started right after the kernel-state latch, before the
+// consent screen, so the 13 MB read overlaps the user's decision instead of
+// being paid afterwards. It still has to finish before the module graph
+// boots: a network fetch issued after the kernel exploit never returns. A
+// failed prefetch refuses the boot the same way the latch does -- no WebKit
+// run, no kernel contact, nothing armed, nothing to clean up.
+if (elfFetchPromise) {
+  var elfBuffer = await elfFetchPromise;
   if (!elfBuffer) {
     update(0, 'The payload ELF could not be loaded from the console cache. Nothing has run. ' +
       'Relaunch the autoloader; if it keeps failing, run the installer from the PC host ' +
