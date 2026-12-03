@@ -2,6 +2,18 @@
 
 All notable changes to this project will be documented in this file.
 
+## [v0.7.9] - 2026-12-03
+
+### Default payload chain
+
+* **kstuff-ng updated to v1.02.** `payloads/default/kstuff.elf` now pins the
+  official v1.02 release asset (2,020,776 bytes, sha256 `8c98e80d…`);
+  `tools/download_deps.sh` verifies the new SHA-256 before staging it. See
+  `payloads/default/kstuff-VENDOR.md` for provenance. The 1.02 release adds
+  Devkit/Testkit support and fixes a SELF-launching regression from 1.01.
+* ShadowMountPlus (latest at build time), Payload Manager v0.6.5 and the
+  vendored etaHEN remain unchanged.
+
 ## [v0.7.8] - 2026-12-01
 
 ### Default payload chain

@@ -18,10 +18,10 @@ PLDMGR_TAG="v0.6.5"
 PLDMGR_DEST="$ROOT/build/deps/pldmgr.elf"
 
 # Default-chain kstuff (no autoload.txt): vendored, like etaHEN. EchoStretch's
-# kstuff-ng v1.01 release asset is pinned under payloads/default/ so builds
+# kstuff-ng v1.02 release asset is pinned under payloads/default/ so builds
 # embed the exact tested bytes and stay reproducible and offline.
 KSTUFF_VENDORED="$ROOT/payloads/default/kstuff.elf"
-KSTUFF_SHA256="44eccc2eb8e7869f5d89bb0092970ba1ef9aa0a66f7d31c46c68ba533b69a44c"
+KSTUFF_SHA256="8c98e80dd2d8f36aadec31cfffc6cd11ca461e8fe5d12c14c4fc8d352d881b3c"
 
 # ShadowMountPlus is the only default-chain payload still fetched as a
 # release: always the latest official one, by design.

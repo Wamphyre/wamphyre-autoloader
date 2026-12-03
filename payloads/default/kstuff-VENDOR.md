@@ -1,12 +1,12 @@
-# Wamphyre vendor note — kstuff-ng v1.01
+# Wamphyre vendor note — kstuff-ng v1.02
 
 `kstuff.elf` is **vendored as a binary**, like `etaHEN.elf` in this
 directory. It is not downloaded at build time.
 
 ## What it is
 
-- **Payload:** Kstuff NG 1.01 by EchoStretch (the ELF prints
-  `Welcome To Kstuff NG 1.01`).
+- **Payload:** Kstuff NG 1.02 by EchoStretch (the ELF prints
+  `Welcome To Kstuff NG 1.02`).
 - **Design:** EchoStretch's new kstuff implementation, built on the work of
   sleirsgoevy and the wider kstuff contributors. It supports firmware
   1.00&ndash;13.60; the native FPKG method for 12.00&ndash;13.60 comes from
@@ -17,12 +17,13 @@ directory. It is not downloaded at build time.
   template (`[kstuff] autoload=false`), so there is exactly one kstuff.
 - **Release notes:** new Kstuff-NG design by EchoStretch; FPKG support method
   for firmware 12.00&ndash;13.60 by AsakuraFuuko; integrated FPKG support and
-  code cleanup by drakmor.
+  code cleanup by drakmor. The 1.02 release adds Devkit/Testkit
+  support and fixes a SELF-launching regression from version 1.01.
 
 ## Why it is vendored
 
 This build is an official release, not a scene-only test binary:
-[EchoStretch/kstuff-ng v1.01](https://github.com/EchoStretch/kstuff-ng/releases/tag/v1.01)
+[EchoStretch/kstuff-ng v1.02](https://github.com/EchoStretch/kstuff-ng/releases/tag/v1.02)
 publishes the exact asset `kstuff.elf`. It is still committed here, like
 etaHEN, so every build of this repository embeds the same tested bytes,
 without network access or a moving upstream asset.
@@ -31,9 +32,9 @@ without network access or a moving upstream asset.
 
 ```
 file:    kstuff.elf
-size:    1,966,248 bytes
-sha256:  44eccc2eb8e7869f5d89bb0092970ba1ef9aa0a66f7d31c46c68ba533b69a44c
-release: https://github.com/EchoStretch/kstuff-ng/releases/tag/v1.01
+size: 2,020,776 bytes
+sha256: 8c98e80dd2d8f36aadec31cfffc6cd11ca461e8fe5d12c14c4fc8d352d881b3c
+release: https://github.com/EchoStretch/kstuff-ng/releases/tag/v1.02
 ```
 
 `tools/download_deps.sh` verifies this hash before staging the binary as
