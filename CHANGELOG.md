@@ -2,6 +2,23 @@
 
 All notable changes to this project will be documented in this file.
 
+## [v0.8.1] - 2026-12-04
+
+### Default payload chain
+
+* **kstuff-ng updated to v1.03.** `payloads/default/kstuff.elf` now pins the
+  official v1.03 release asset (2,020,776 bytes, sha256 `f1401010…`);
+  `tools/download_deps.sh` verifies the new SHA-256 before staging it. See
+  `payloads/default/kstuff-VENDOR.md` for provenance. The 1.03 release
+  improves FPKG installation reliability with cross-lane bootstrap retries and
+  a full retry cycle, uses the GET_BACKTRACE dispatch table for the 11.60+
+  bootstrap, fixes A53 D-cache invalidation, prevents duplicate FPKG scope and
+  plaintext latch slots, returns `EFAULT` on failed remote-syscall
+  preparation, retries ShellUI patches and improves the ShellCore scan on
+  DevKit/TestKit, and removes unused folder/image mounting code.
+* ShadowMountPlus (latest at build time), Payload Manager v0.6.5 and the
+  vendored etaHEN remain unchanged.
+
 ## [v0.7.9] - 2026-12-03
 
 ### Default payload chain

@@ -3,7 +3,7 @@
 *.bin
 *.o
 # Vendored default-chain payloads are repo assets, not build outputs: etaHEN
-# has no public release binary, and kstuff-ng is pinned to its official v1.00
+# has no public release binary, and kstuff-ng is pinned to its official v1.03
 # release asset. The default chain builds from these copies.
 !payloads/default/*.elf
 
