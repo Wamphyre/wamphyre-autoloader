@@ -2,6 +2,28 @@
 
 All notable changes to this project will be documented in this file.
 
+## [v0.8.2] - 2026-12-07
+
+### Default payload chain
+
+* **kstuff-ng updated to v1.04.** `payloads/default/kstuff.elf` now pins the
+  official v1.04 release asset (1,987,896 bytes, sha256 `e026e08c…`);
+  `tools/download_deps.sh` verifies the new SHA-256 before staging it. See
+  `payloads/default/kstuff-VENDOR.md` for provenance. The 1.04 release makes
+  startup and FPKG patch installation faster, fixes a kernel panic that could
+  occur when launching a kstuff, improves stability during rest mode, game
+  loading and ShellUI patching, fixes occasional `app.db` patch failures,
+  hardens SELF, RIF and legacy EEKPFS handling with additional bounds checks,
+  and removes unused debugger code.
+* **Payload Manager updated to v0.6.6** (was v0.6.5), pinned by tag in
+  `tools/download_deps.sh` and verified against the release digest at build
+  time. v0.6.6 removes the web server health check introduced in v0.6.4
+  (which could restart the server and repeat "Service Restored" notifications)
+  and fixes DNS lookups staying broken after one failure when the secondary
+  DNS is `127.0.0.2` (common with NanoDNS).
+* ShadowMountPlus (latest at build time) and the vendored etaHEN (2.6B, ahead
+  of the last public release 2.5B) remain unchanged.
+
 ## [v0.8.1] - 2026-12-04
 
 ### Default payload chain

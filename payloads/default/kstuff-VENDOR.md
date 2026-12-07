@@ -1,12 +1,12 @@
-# Wamphyre vendor note — kstuff-ng v1.03
+# Wamphyre vendor note — kstuff-ng v1.04
 
 `kstuff.elf` is **vendored as a binary**, like `etaHEN.elf` in this
 directory. It is not downloaded at build time.
 
 ## What it is
 
-- **Payload:** Kstuff NG 1.03 by EchoStretch (the ELF prints
-  `Welcome To Kstuff NG 1.03`).
+- **Payload:** Kstuff NG 1.04 by EchoStretch (the ELF prints
+  `Welcome To Kstuff NG 1.04`).
 - **Design:** EchoStretch's new kstuff implementation, built on the work of
   sleirsgoevy and the wider kstuff contributors. It supports firmware
   1.00&ndash;13.60; the native FPKG method for 12.00&ndash;13.60 comes from
@@ -15,22 +15,19 @@ directory. It is not downloaded at build time.
   patches the rest of the chain expects (ShadowMountPlus mounting, etaHEN's
   app jailbreak). etaHEN's own bundled kstuff stays disabled by the config
   template (`[kstuff] autoload=false`), so there is exactly one kstuff.
-- **Release notes:** changes since v1.02 improve FPKG installation
-  reliability (retry the bootstrap on the other A53 lane and retry the full
-  installation cycle when both lanes run the stock handler), use the
-  GET_BACKTRACE dispatch table for the 11.60+ FPKG bootstrap, fix A53 D-cache
-  invalidation so the worker also reads the final cache line, prevent
-  duplicate FPKG scope and plaintext latch slots for the same thread, return
-  `EFAULT` when remote syscall preparation fails after resolution, retry
-  ShellUI patches as the process and trophy libraries become ready, improve
-  the bounded ShellCore patch scan on DevKit and TestKit, and remove unused
-  folder and image mounting code. The upstream release note labels this build
-  "Kstuff-ng 1.03 Beta"; it is published as the official v1.03 release.
+- **Release notes:** changes since v1.03 make startup and FPKG patch
+  installation faster (Pharaoh2k), fix a kernel panic that could occur when
+  launching a kstuff (Pharaoh2k), improve stability during rest mode, game
+  loading and ShellUI patching, fix occasional `app.db` patch failures,
+  harden SELF, RIF and legacy EEKPFS handling with additional bounds checks,
+  and remove unused debugger code and pre-worker A53 reads while improving
+  build reliability and diagnostics. The upstream release note labels this
+  build "Kstuff-ng 1.04 Beta"; it is published as the official v1.04 release.
 
 ## Why it is vendored
 
 This build is an official release, not a scene-only test binary:
-[EchoStretch/kstuff-ng v1.03](https://github.com/EchoStretch/kstuff-ng/releases/tag/v1.03)
+[EchoStretch/kstuff-ng v1.04](https://github.com/EchoStretch/kstuff-ng/releases/tag/v1.04)
 publishes the exact asset `kstuff.elf`. It is still committed here, like
 etaHEN, so every build of this repository embeds the same tested bytes,
 without network access or a moving upstream asset.
@@ -39,9 +36,9 @@ without network access or a moving upstream asset.
 
 ```
 file:    kstuff.elf
-size: 2,020,776 bytes
-sha256: f14010100ae5eff5c198f28e66cbe93e5f00c6fc3a276036025ea1e414e3c701
-release: https://github.com/EchoStretch/kstuff-ng/releases/tag/v1.03
+size: 1,987,896 bytes
+sha256: e026e08c000faba8a9efc22e37380f689f4978133ed2bfaff7f2f7d863bb0d00
+release: https://github.com/EchoStretch/kstuff-ng/releases/tag/v1.04
 ```
 
 `tools/download_deps.sh` verifies this hash before staging the binary as
