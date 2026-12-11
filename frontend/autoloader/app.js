@@ -10,7 +10,10 @@
 // refuses to re-exploit and asks for a reboot instead: re-running a kernel
 // exploit on top of a half-modified kernel is what turns a failed run into a
 // console panic. It also watches for a wedged WebKit stage (no log output
-// before any kernel contact) and recovers that with a reload too.
+// before any kernel contact) and recovers that with a reload too. Pre-kernel
+// reloads have their own session budget: nothing has touched the kernel yet,
+// and spending the kernel retries on heap placement left the run that finally
+// reached the kernel with no automatic retry.
 //
 // Kernel-state latch: the same log watching records each run's outcome in
 // sessionStorage ('inflight' while the kernel payload runs, 'clean' or 'dirty'
@@ -107,8 +110,14 @@ var BACKOFF_SECONDS = [5, 10, 20];
 // silence watchdog above from ever firing, so cap the attempts here and spend
 // one page reload on a genuinely fresh heap instead.
 var MAX_WEBKIT_ATTEMPTS = 25;
+// Pre-kernel reloads get their own budget. Nothing has touched the kernel yet,
+// so a fresh page is always safe; spending the kernel retry budget on heap
+// placement was how two WebKit stalls left the run that actually reached the
+// kernel with "Automatic retry is not available".
+var MAX_PREKERNEL_RETRIES = 5;
 var webkitAttemptsCapped = false;
 var RETRY_KEY = 'wamp_rt_count';
+var PREKERNEL_KEY = 'wamp_pk_count';
 var KERNEL_STATE_KEY = 'wamp_kernel_state';
 var ELF_PARTIAL_KEY = 'wamp_elf_partial';
 var WATCHDOG_MS = 90000;  // pre-kernel log silence before an automatic reload
@@ -122,6 +131,7 @@ var locked = false;       // the gate refused this boot: the display is final
 var lastLineAt = Date.now();
 var lastErrorAt = 0;
 var reloadTimer = null;
+var pendingReloadKind = null; // 'pre' or 'kernel': which budget the pending reload spent
 var countdownEnd = 0;
 
 // Lines that mean the kernel was left modified or unverifiable. Only
@@ -362,8 +372,21 @@ function retriesUsed() {
   }
 }
 
+function preKernelRetriesUsed() {
+  if (!canStore) return MAX_PREKERNEL_RETRIES;
+  try {
+    return Math.max(0, parseInt(sessionStorage.getItem(PREKERNEL_KEY) || '0', 10) || 0);
+  } catch (error) {
+    return MAX_PREKERNEL_RETRIES;
+  }
+}
+
 function clearRetries() {
   try { sessionStorage.removeItem(RETRY_KEY); } catch (error) {}
+}
+
+function clearPreKernelRetries() {
+  try { sessionStorage.removeItem(PREKERNEL_KEY); } catch (error) {}
 }
 
 // Honesty markers for a run that failed after the kernel payload finished:
@@ -392,21 +415,31 @@ function cancelReload() {
     clearInterval(reloadTimer);
     reloadTimer = null;
   }
+  pendingReloadKind = null;
 }
 
-// Cancel a pending reload that the kernel payload's start overtakes, and
-// give the retry attempt it consumed back: the countdown spent one when it
-// was scheduled, and that reload never fired.
+// Refund one attempt to whichever budget armed the pending countdown: it spent
+// one when it was scheduled, and that reload never fired.
+function refundRetry(kind) {
+  var key = kind === 'pre' ? PREKERNEL_KEY : RETRY_KEY;
+  var used = kind === 'pre' ? preKernelRetriesUsed() : retriesUsed();
+  if (used <= 0) return;
+  try {
+    if (used > 1) sessionStorage.setItem(key, String(used - 1));
+    else sessionStorage.removeItem(key);
+  } catch (error) {}
+}
+
+// Cancel a pending reload that the kernel payload's start overtakes. In
+// practice that is a pre-kernel countdown (the watchdog or the WebKit cap), so
+// the refund goes back to that budget and the kernel retry count is left
+// untouched for a genuine kernel-phase failure. The interval guard can also
+// refund a kernel-budget countdown that never fired.
 function cancelPendingReload() {
   if (reloadTimer === null) return;
+  var kind = pendingReloadKind;
   cancelReload();
-  var used = retriesUsed();
-  if (used > 0) {
-    try {
-      if (used > 1) sessionStorage.setItem(RETRY_KEY, String(used - 1));
-      else sessionStorage.removeItem(RETRY_KEY);
-    } catch (error) {}
-  }
+  refundRetry(kind || 'pre');
 }
 
 function markSuccess() {
@@ -421,6 +454,7 @@ function markSuccess() {
   var pending = reloadTimer !== null;
   cancelReload();
   clearRetries();
+  clearPreKernelRetries();
   forgetElfPartial(); // a delivered autoload supersedes any earlier partial hand-over
   // By the time the ELF transfer completes, the kernel exploit has already
   // finished and put its state back, so this is a clean outcome even if the
@@ -429,24 +463,33 @@ function markSuccess() {
   if (pending) update(percent, 'Autoload finished.', 'done');
 }
 
-// Reload soon, unless the retry budget for this browser session is spent.
-function scheduleReload(seconds) {
+// Arm a reload against one of the two session budgets. 'pre' (nothing has
+// touched the kernel yet) and 'kernel' are counted separately so a heap or
+// renderer stall can never spend the retries a kernel-phase failure needs.
+function armReload(kind, key, max, seconds) {
   if (reloadTimer !== null) return;
-  var attempt = retriesUsed() + 1;
-  if (!canStore || attempt > MAX_RETRIES) {
+  var used = kind === 'pre' ? preKernelRetriesUsed() : retriesUsed();
+  var attempt = used + 1;
+  if (!canStore || attempt > max) {
     cancelReload();
-    update(percent, 'Automatic retry is not available. Reload the page to try again' +
-      (dirty ? ' after rebooting the console.' : '.'), 'error');
+    update(percent, kind === 'pre'
+      ? 'Automatic pre-kernel retry is not available. Reload the page to try again.'
+      : 'Automatic retry is not available. Reload the page to try again' +
+        (dirty ? ' after rebooting the console.' : '.'), 'error');
     return;
   }
-  try { sessionStorage.setItem(RETRY_KEY, String(attempt)); } catch (error) {}
+  try { sessionStorage.setItem(key, String(attempt)); } catch (error) {}
+  pendingReloadKind = kind;
   countdownEnd = Date.now() + seconds * 1000;
 
   function announce() {
     var left = Math.ceil((countdownEnd - Date.now()) / 1000);
     if (left > 0) {
-      update(percent, 'Clean failure - automatic retry ' + attempt +
-        ' of ' + MAX_RETRIES + ' in ' + left + 's...', 'retry');
+      update(percent, kind === 'pre'
+        ? 'Pre-kernel failure - automatic retry ' + attempt +
+          ' of ' + max + ' in ' + left + 's...'
+        : 'Clean failure - automatic retry ' + attempt +
+          ' of ' + max + ' in ' + left + 's...', 'retry');
       return true;
     }
     return false;
@@ -467,6 +510,24 @@ function scheduleReload(seconds) {
     try { location.reload(); } catch (error) {}
   }, 250);
   announce();
+}
+
+// A clean failure after (or without) kernel contact: the budget follows the
+// phase so a queue stop before [2/3] cannot spend the kernel retries.
+function scheduleReload(seconds) {
+  if (phase === 'kernel' || phase === 'post')
+    armReload('kernel', RETRY_KEY, MAX_RETRIES, seconds);
+  else
+    schedulePreKernelReload(seconds);
+}
+
+function schedulePreKernelReload(seconds) {
+  armReload('pre', PREKERNEL_KEY, MAX_PREKERNEL_RETRIES, seconds);
+}
+
+function nextBackoff() {
+  var used = (phase === 'kernel' || phase === 'post') ? retriesUsed() : preKernelRetriesUsed();
+  return BACKOFF_SECONDS[Math.min(used, BACKOFF_SECONDS.length - 1)];
 }
 
 function finishPolicy(failedCount) {
@@ -498,7 +559,7 @@ function finishPolicy(failedCount) {
     return;
   }
   noteKernelState('clean');
-  scheduleReload(BACKOFF_SECONDS[Math.min(retriesUsed(), BACKOFF_SECONDS.length - 1)]);
+  scheduleReload(nextBackoff());
 }
 function stopPolicy(text) {
   terminal = true;
@@ -545,7 +606,7 @@ function stopPolicy(text) {
     return;
   }
   noteKernelState('clean');
-  scheduleReload(BACKOFF_SECONDS[Math.min(retriesUsed(), BACKOFF_SECONDS.length - 1)]);
+  scheduleReload(nextBackoff());
 }
 
 function trackPhase(text) {
@@ -598,7 +659,7 @@ setInterval(function () {
   var now = Date.now();
   if (now - lastLineAt > WATCHDOG_MS ||
       (lastErrorAt && now - lastErrorAt > PRE_ERROR_MS && now - lastLineAt > PRE_ERROR_MS)) {
-    scheduleReload(5);
+    schedulePreKernelReload(5);
   }
 }, 5000);
 
@@ -620,7 +681,7 @@ function readLine(line) {
     if (retryAttempt && Number(retryAttempt[1]) >= MAX_WEBKIT_ATTEMPTS) {
       webkitAttemptsCapped = true;
       update(percent, 'WebKit is not settling; reloading for a fresh heap...', 'retry');
-      scheduleReload(5);
+      schedulePreKernelReload(5);
     }
   }
   if (phase === 'kernel' || phase === 'post') {

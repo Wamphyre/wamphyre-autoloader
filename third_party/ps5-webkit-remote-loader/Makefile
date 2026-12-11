@@ -17,6 +17,8 @@ installer:
 test:
 	node tools/selftest.js
 	node tools/standalone_test.js
+	# Backported ROP-worker park gates: ordering and refusal-to-arm checks.
+	node tools/worker_park_test.mjs
 	$(PYTHON) tools/build_assets_test.py
 	$(PYTHON) tools/build_customization_test.py
 

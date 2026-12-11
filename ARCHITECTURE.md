@@ -40,6 +40,17 @@ The payload queue runs in order: `[1/3] elfldr-check.js`, `[2/3] poops.js`
 (or `relapse.js`), then `[3/3] autoload.js`. Each payload runs directly in the page
 context without wrappers.
 
+Relapse opts into the loader's ROP-worker synchronisation gates
+(`api.enableSyncGates()`): before arming each chain it waits until the worker is
+parked at its saved libkernel wait fingerprint, restores the real return address
+once the chain completes instead of leaving the `pop rsp` hook installed while
+idle, and rejects a syscall whose return slot still holds the poison marker (a
+spurious wake that never ran the staged chain). This is a backport of upstream
+remote-loader `a7c1ef7` + `19d35df`, made opt-in like upstream `dcdcf71`: the
+extra per-call polling perturbs Poops' timing, so Poops keeps the older
+fire-and-forget path. Relapse is the syscall-heavy AIO UAF sweep these gates
+were written for.
+
 Relapse ends every run with an explicit cleanup verdict, the equivalent of
 poops' own verdict banner (Relapse upstream has none). `run()` checks the
 result of the AIO group cleanup before changing privileges: a failed defuse
@@ -142,13 +153,17 @@ kernel state the exploits carefully put back. What it does instead:
 
 * Before the kernel payload starts, a wedged page (no log output for 90 s, or a
   pre-kernel error with no follow-up for 20 s) reloads automatically — at that
-  point nothing has touched the kernel, so a reload is always safe. A reload the
-  watchdog scheduled while the page was silent is cancelled — and its spent
-  retry attempt refunded — the moment the kernel payload starts, so a countdown
-  left over from a quiet WebKit stage can never fire mid-exploit.
+  point nothing has touched the kernel, so a reload is always safe. Pre-kernel
+  reloads have their own session budget (5, with the same visible countdown);
+  they never spend the 3 kernel-phase retries. A reload the watchdog scheduled
+  while the page was silent is cancelled — and refunded to the pre-kernel
+  budget — the moment the kernel payload starts, so a countdown left over from
+  a quiet WebKit stage can never fire mid-exploit and the kernel retries stay
+  intact for the run that actually needs them.
 * After the queue finishes, a *clean* failure triggers an automatic page reload
   with a visible countdown, up to 3 times per browser session with 5/10/20 s
-  backoff — but only when the payload itself left an explicit clean verdict
+  backoff (a clean failure before the kernel payload uses the pre-kernel budget
+  instead) — but only when the payload itself left an explicit clean verdict
   (poops' verdict banner and lost-race summary, or Relapse's cleanup verdict,
   which only prints after rescue() verified every restoration). A kernel-phase
   failure without one is treated as dirty: nobody vouched for the kernel state,
@@ -349,8 +364,9 @@ short socket writes, chunk write retries, the missing-`krw` refusal and cleanup 
 failure. `tools/test_retry_orchestrator.js` drives the page script through a fake
 DOM with a controllable clock: clean failures auto-retry within the budget, every
 dirty marker demands a reboot and never reloads, the pre-kernel watchdog recovers a
-silent page, the kernel phase is never interrupted (a watchdog reload pending at
-the kernel payload's start is cancelled and refunded), a late success never
+silent page, the pre-kernel and kernel retry budgets are independent, the kernel
+phase is never interrupted (a watchdog reload pending at the kernel payload's
+start is cancelled and refunded to the pre-kernel budget), a late success never
 rescues a dirty verdict, the kernel-state latch gates reloads after dirty and
 interrupted runs, and a kernel-phase failure needs an explicit clean verdict to
 be retryable. `tools/test_installer.js`

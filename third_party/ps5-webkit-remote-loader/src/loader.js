@@ -569,6 +569,12 @@ export function createPayloadSession({
     describe,
     args: args || [],
     log,
+    // Opt-in ROP worker synchronisation gates (see prepareRop in main.js).
+    // Off by default so Poops keeps its fire-and-forget timing; Relapse turns
+    // them on at its payload entry because its AIO sweep is the syscall-heavy
+    // path these gates were written for.
+    enableSyncGates: () => { if (p.enableSyncGates) p.enableSyncGates(); },
+    disableSyncGates: () => { if (p.disableSyncGates) p.disableSyncGates(); },
     stopQueue: (reason) => {
       if (typeof stopQueue !== "function") {
         throw new Error("api.stopQueue() is only available in a standalone payload queue");

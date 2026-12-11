@@ -74,6 +74,8 @@ test:
 	node tools/test_autoload_payload.js
 	node tools/test_payload_queue.js
 	node tools/test_retry_orchestrator.js
+	# Backported ROP-worker park gates: ordering and refusal-to-arm checks.
+	node $(LOADER)/tools/worker_park_test.mjs
 	node tools/test_installer.js
 	node tools/test_selection_flow.js
 

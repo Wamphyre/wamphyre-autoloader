@@ -20,7 +20,7 @@ kstuff and etaHEN are **vendored binaries**: their exact bytes are committed and
 
 If you prefer your own chain, drop an `autoload.txt` (see below) — creating one always takes over completely.
 
-**It keeps your console alive.** The damage never comes from a failed kernel exploit — it comes from firing a second attempt over a kernel the first run left half-modified. This fork refuses to do that: only failures the exploit itself verifies as clean are retried (up to 3 times, automatically, with a countdown); anything dirty, interrupted or silent demands a reboot instead, and that refusal is remembered until you reboot. Rebooting is always cheaper than a Rebuild Database.
+**It keeps your console alive.** The damage never comes from a failed kernel exploit — it comes from firing a second attempt over a kernel the first run left half-modified. This fork refuses to do that: only failures the exploit itself verifies as clean are retried (up to 3 times for a kernel-phase failure, automatically, with a countdown; a wedged pre-kernel stage has its own fresh-page budget); anything dirty, interrupted or silent demands a reboot instead, and that refusal is remembered until you reboot. Rebooting is always cheaper than a Rebuild Database.
 
 **Fully offline, no third-party DNS.** After a one-time install from your PC, everything is served from the console itself — there is no external server that can go down, change or disappear behind your back.
 
@@ -98,9 +98,11 @@ When a config is found, it replaces the default chain completely, and Payload Ma
 * **Clean failures retry themselves.** If the chain fails without leaving
   anything modified in the kernel — a lost race that cleaned up after itself,
   a wedged WebKit stage before any kernel contact — the page reloads and
-  re-runs the chain, up to 3 times per session with a visible countdown. The
-  exploit itself has to vouch for the kernel state with an explicit clean
-  verdict; silence is never assumed to be clean.
+  re-runs the chain, with a visible countdown. A clean kernel-phase failure
+  gets up to 3 retries per session; a pre-kernel stage that never settles has
+  its own 5-reload fresh-page budget and does not consume those 3. The exploit
+  itself has to vouch for the kernel state with an explicit clean verdict;
+  silence is never assumed to be clean.
 * **Dirty failures demand a reboot.** If the run leaves the kernel modified or
   unverifiable, the page refuses to re-exploit and tells you to reboot. The
   refusal is remembered until the console is rebooted — that second run over

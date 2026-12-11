@@ -1452,6 +1452,12 @@ return async function (api) {
   // Await the log flush before the exploit starts.
   await api.log("starting", "success");
 
+  // Relapse is the syscall-heavy path the ROP worker sync gates were written
+  // for: wait for the worker to park before arming each chain, restore the
+  // idle return hook after it completes, and reject a launch whose chain
+  // provably never ran. The gates are opt-in so Poops keeps its older timing.
+  if (typeof api.enableSyncGates === "function") api.enableSyncGates();
+
   // Capture the kernel handle at the shellcode launch hook.
   let krw = null;
   const launchKexp = async (options) => {

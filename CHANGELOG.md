@@ -2,6 +2,30 @@
 
 All notable changes to this project will be documented in this file.
 
+## [v0.8.3] - 2026-12-11
+
+### Default payload chain
+
+* kstuff-ng v1.04 remains the latest official release (checked 2026-12-11);
+  the vendored `payloads/default/kstuff.elf` is unchanged. ShadowMountPlus,
+  Payload Manager and the vendored etaHEN are also unchanged.
+
+### Reliability
+
+* **Relapse enables the vendored loader's ROP-worker synchronisation gates.**
+  Backported from upstream `ps5-webkit-remote-loader` `a7c1ef7` + `19d35df`
+  (made opt-in as in `dcdcf71`): before arming a chain the loader waits for the
+  worker to be parked at its saved libkernel wait fingerprint, restores the real
+  return address after the chain completes instead of leaving the `pop rsp` hook
+  installed while idle, and rejects a syscall whose return slot still holds the
+  poison marker because the staged chain never ran. Poops stays on the older
+  fire-and-forget path, where the extra polling perturbs its timing.
+* **Pre-kernel page reloads no longer consume the kernel retry budget.** WebKit
+  heap-placement stalls, the 90 s pre-kernel watchdog and pre-kernel queue
+  failures now use a separate 5-attempt session counter. The 3 kernel-phase
+  retries remain available for a run that actually reached the kernel, instead
+  of being exhausted by two early WebKit reloads.
+
 ## [v0.8.2] - 2026-12-07
 
 ### Default payload chain

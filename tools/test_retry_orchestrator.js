@@ -201,6 +201,8 @@ function makePage(options = {}) {
     reloadCalls: () => sandbox.location.reloadCalls,
     retries: () => sandbox.sessionStorage.getItem('wamp_rt_count'),
     setRetries(n) { if (n === null) sandbox.sessionStorage.removeItem('wamp_rt_count'); else sandbox.sessionStorage.setItem('wamp_rt_count', String(n)); },
+    preKernelRetries: () => sandbox.sessionStorage.getItem('wamp_pk_count'),
+    setPreKernelRetries(n) { if (n === null) sandbox.sessionStorage.removeItem('wamp_pk_count'); else sandbox.sessionStorage.setItem('wamp_pk_count', String(n)); },
     elfPartial: () => store['wamp_elf_partial'] || null,
     setElfPartial(n) { if (n === null) delete store['wamp_elf_partial']; else store['wamp_elf_partial'] = String(n); },
     kernelState: () => store['wamp_kernel_state'] || null,
@@ -318,9 +320,13 @@ function runSuccessFlow(page) {
     page.say('=== [1/3] elfldr-check.js ===', 'success');
     page.say('Could not check whether the ELF loader is already running', 'error');
     page.say('=== queue stopped: Could not check whether the ELF loader is already running; 2 payload(s) skipped ===', 'error');
-    assert.match(page.label(), /automatic retry 1 of 3/);
+    // Nothing reached the kernel, so this reload spends the pre-kernel budget
+    // and leaves the kernel retries untouched.
+    assert.match(page.label(), /automatic retry 1 of 5/);
+    assert.equal(page.retries(), null);
     page.tick(6000);
     assert.equal(page.reloadCalls(), 1);
+    assert.equal(page.preKernelRetries(), '1');
   }
 
   // 6. A wedged pre-kernel stage (no log output at all) recovers by reload.
@@ -331,7 +337,8 @@ function runSuccessFlow(page) {
     assert.equal(page.reloadCalls(), 0, 'the watchdog must wait');
     page.tick(20000);
     assert.equal(page.reloadCalls(), 1);
-    assert.equal(page.retries(), '1');
+    assert.equal(page.preKernelRetries(), '1');
+    assert.equal(page.retries(), null, 'a wedged renderer must not spend a kernel retry');
   }
 
   // 6b. The WebKit retry loop is capped: 25 in-page attempts spend one page
@@ -344,10 +351,36 @@ function runSuccessFlow(page) {
     page.tick(10000);
     assert.equal(page.reloadCalls(), 0, 'the budget must not fire before the cap');
     page.say('Retry: Heap placement failed attempt 25', 'log');
-    assert.match(page.label(), /automatic retry 1 of 3/);
+    assert.match(page.label(), /automatic retry 1 of 5/);
     page.tick(6000);
     assert.equal(page.reloadCalls(), 1);
-    assert.equal(page.retries(), '1');
+    assert.equal(page.preKernelRetries(), '1');
+    assert.equal(page.retries(), null, 'a WebKit cap must not spend a kernel retry');
+  }
+
+  // 6c. The budgets are independent in both directions: an exhausted kernel
+  // budget still allows fresh-page recovery, and an exhausted pre-kernel
+  // budget never blocks a kernel-phase retry.
+  {
+    const page = makePage();
+    page.setRetries(3); // the kernel budget is already spent
+    page.say('[*] Starting WebKit exploit');
+    page.say('Retry: Heap placement failed attempt 25', 'log');
+    assert.match(page.label(), /automatic retry 1 of 5/);
+    page.tick(6000);
+    assert.equal(page.reloadCalls(), 1);
+    assert.equal(page.retries(), '3', 'the pre-kernel reload must not change the kernel count');
+    assert.equal(page.preKernelRetries(), '1');
+  }
+  {
+    const page = makePage();
+    page.setPreKernelRetries(5); // the pre-kernel budget is spent
+    page.say('[*] Starting WebKit exploit');
+    page.tick(96000);
+    assert.match(page.label(), /pre-kernel retry is not available/);
+    page.tick(120000);
+    assert.equal(page.reloadCalls(), 0);
+    assert.equal(page.retries(), null, 'the kernel budget was never touched');
   }
 
   // 7. The watchdog is silent once the kernel payload has started: killing
@@ -528,9 +561,11 @@ function runSuccessFlow(page) {
     page.say('[*] Starting WebKit exploit');
     page.tick(96000); // the watchdog arms its reload, the countdown is pending
     assert.equal(page.reloadCalls(), 0, 'the countdown must be pending');
-    assert.equal(page.retries(), '1');
+    assert.equal(page.preKernelRetries(), '1');
+    assert.equal(page.retries(), null, 'a watchdog reload must not spend a kernel retry');
     page.say('=== [2/3] relapse.js ===', 'success'); // the kernel payload starts
-    assert.equal(page.retries(), null, 'the cancelled countdown must refund its attempt');
+    assert.equal(page.preKernelRetries(), null, 'the cancelled countdown must refund its attempt');
+    assert.equal(page.retries(), null, 'the kernel budget was never charged');
     page.tick(300000); // a long kernel run
     assert.equal(page.reloadCalls(), 0, 'a reload must never fire while the kernel exploit is in flight');
     // The refund left the full budget for a genuine failure afterwards.
