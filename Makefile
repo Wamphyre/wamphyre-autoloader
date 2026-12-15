@@ -34,7 +34,7 @@ CHAINS := poops relapse
 PAGE_CSS ?= frontend/autoloader/style.css
 PAGE_JS ?= frontend/autoloader/app.js
 PAGE_CONFIG := build/page-config.js
-ELFLDR_TAG := v0.26-bb1e117
+ELFLDR_TAG := v0.28-8e1af35
 ELFLDR_VIRTUAL := shared/elfldr-ps5-$(ELFLDR_TAG).elf
 PAGE_FLAGS := --elfldr $(ELFLDR_VIRTUAL)=build/deps/elfldr.elf \
               $(foreach file,$(PAGE_CSS),--css "$(file)") \

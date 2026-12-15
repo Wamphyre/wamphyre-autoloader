@@ -8,7 +8,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # Shared elfldr (same ELF across all exploit chains)
 ELFLDR_SUBMODULE="$ROOT/third_party/ps5-elfldr"
 ELFLDR_REPO="itsPLK/ps5-elfldr"
-ELFLDR_TAG="v0.26-bb1e117"
+ELFLDR_TAG="v0.28-8e1af35"
 ELFLDR_DEST="$ROOT/build/deps/elfldr.elf"
 
 # Payload Manager, embedded by the unified autoloader as the chain's manager UI

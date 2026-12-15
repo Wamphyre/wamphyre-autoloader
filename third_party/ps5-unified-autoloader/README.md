@@ -8,7 +8,7 @@ When loaded via elfldr (e.g. as part of your jailbreak chain), `autoloader.elf`:
 
 1. **Kills the entry point app** (YouTube `PPSA01650`/`01651`/`01652` or Artemis Lua games like Aerial Life, Aibeya, etc.) if it is running
 2. **Kills BD Disc Player** (NPXS40140) if it is running, using a careful suspend→wait→kill sequence
-3. **Waits for elfldr** to be ready on port 9021 (up to 10 seconds)
+3. **Waits for elfldr** to be ready on port 9021 (up to 28 seconds)
 4. **Looks for** the `autoload.txt` configuration file in the following order (highest priority first):
    - **App-specific directories on USB** (`/mnt/usb[0-7]/ps5_autoloader_<app>/autoload.txt`, where `<app>` is `bdjb` for BD Disc Player or the Title ID of the entry point app, e.g. `PPSA01650` for YouTube)
    - **App-specific directory in `/data`** (`/data/ps5_autoloader_<app>/autoload.txt`)

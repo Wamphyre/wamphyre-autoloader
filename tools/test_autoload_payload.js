@@ -26,6 +26,8 @@ async function run(options = {}) {
   let connections = 0;
   let closed = 0;
   let unmapped = 0;
+  let writeCalls = 0;
+  const delays = [];
   const expectedElf = (options.args && options.args[0]) || 'autoload.elf';
   function byteAt(address) {
     if (options.direct && address >= DIRECT_BASE && address < DIRECT_BASE + bytes.length)
@@ -61,6 +63,8 @@ async function run(options = {}) {
         connections++;
         assert.deepEqual(Array.from({ length: 8 }, (_, i) => memory.get(b.low + i)), [16, 2, 0x23, 0x3d, 127, 0, 0, 1]);
         // The exploit brings elfldr up; options.loaderFails makes it never listen.
+        if (options.loaderStartsAfter !== undefined)
+          return pointer(connections >= options.loaderStartsAfter ? 0 : -1);
         return pointer(options.loaderFails ? -1 : 0);
       }
       if (n === 6) { closed++; return pointer(0); }
@@ -68,7 +72,9 @@ async function run(options = {}) {
       if (n === 0x49) { unmapped++; return pointer(0); }
       if (n === 4) {
         assert(api.krw, 'the payload must not send an ELF without kernel access');
-        if (options.writeFails) return pointer(-1);
+        writeCalls++;
+        if (options.writeFails || (options.writeFailures && writeCalls <= options.writeFailures))
+          return pointer(-1);
         const count = Math.min(c, 113); // Exercise short writes and the final tail.
         for (let i = 0; i < count; i++) sent.push(byteAt(b.low + i));
         return pointer(count);
@@ -78,7 +84,7 @@ async function run(options = {}) {
   };
   const sandbox = {
     api, console, DataView, Uint8Array,
-    setTimeout(fn) { fn(); },
+    setTimeout(fn, ms) { delays.push(ms || 0); fn(); },
     fetch: async (path) => {
       events.push(path);
       assert.equal(path, expectedElf, 'only the embedded ELF is fetched');
@@ -100,7 +106,8 @@ async function run(options = {}) {
   let error;
   try { await vm.runInContext(`(async function () { ${source}\n})().then(fn => fn(api))`, sandbox); }
   catch (e) { error = e; }
-  return { error, events, sent, bytes, closed, unmapped, connections };
+  return { error, events, sent, bytes, closed, unmapped, connections, delays,
+    writeCalls, window: sandbox.window };
 }
 
 (async () => {
@@ -139,6 +146,9 @@ async function run(options = {}) {
   assert.ifError(prefetched.error);
   assert.deepEqual(prefetched.sent, [...prefetched.bytes]);
   assert.deepEqual(prefetched.events, ['map'], 'no fetch when the page prefetched the ELF');
+  assert.equal(prefetched.window.WAMP_PAYLOAD_BYTES, null,
+    'the page heap reference must be released after the hand-off');
+  assert.equal(prefetched.window.WAMP_PAYLOAD_NAME, null);
 
   // Prefetched bytes plus a proved pointer: the whole hand-off touches
   // neither the network nor a mapping.
@@ -146,6 +156,7 @@ async function run(options = {}) {
   assert.ifError(prefetchedDirect.error);
   assert.deepEqual(prefetchedDirect.sent, [...prefetchedDirect.bytes]);
   assert.deepEqual(prefetchedDirect.events, []);
+  assert.equal(prefetchedDirect.window.WAMP_PAYLOAD_BYTES, null);
 
   // A stale or corrupt prefetch falls back to the fetch path.
   for (const mode of ['garbage', 'wrongname']) {
@@ -166,13 +177,44 @@ async function run(options = {}) {
     assert.equal(result.unmapped, 0);
   }
 
-  // Failures after the ELF is mapped must still clean up.
-  for (const options of [{ loaderFails: true }, { writeFails: true }]) {
+  // Failures after the ELF is mapped must still clean up and release the
+  // prefetched page buffer too.
+  for (const options of [{ loaderFails: true }, { writeFails: true },
+    { prefetched: true, writeFails: true }]) {
     const result = await run(options);
     assert(result.error, 'expected a failure for ' + JSON.stringify(options));
     assert.equal(result.sent.length, 0);
     assert.equal(result.unmapped, 1, 'the mapping must be released');
+    if (options.prefetched) {
+      assert.equal(result.window.WAMP_PAYLOAD_BYTES, null);
+      assert.equal(result.window.WAMP_PAYLOAD_NAME, null);
+    }
   }
+
+  // A loader that comes up late is still found: the probe waits with
+  // exponential backoff instead of giving up after the first few tries.
+  const delayed = await run({ loaderStartsAfter: 4 });
+  assert.ifError(delayed.error);
+  assert.equal(delayed.connections, 4);
+  assert.deepEqual(delayed.sent, [...delayed.bytes]);
+  assert.deepEqual(delayed.delays, [100, 200, 400]);
+
+  // A loader that never starts gets the full ~17.5 s adaptive window
+  // (21 attempts, 20 backoff sleeps capped at 1 s), then cleans up.
+  const never = await run({ loaderFails: true });
+  assert(never.error);
+  assert.equal(never.connections, 21);
+  assert.equal(never.delays.length, 20);
+  assert.equal(never.delays[0], 100);
+  assert.equal(never.delays[never.delays.length - 1], 1000);
+  assert.equal(never.delays.reduce((a, b) => a + b, 0), 17500);
+
+  // Failed chunk writes are retried with growing delays; the transfer only
+  // fails after all four attempts are spent.
+  const writeRetry = await run({ writeFailures: 2 });
+  assert.ifError(writeRetry.error);
+  assert.deepEqual(writeRetry.sent, [...writeRetry.bytes]);
+  assert.deepEqual(writeRetry.delays, [250, 500]);
 
   console.log('Autoload checks passed: ELF staging, hand-off to elfldr, short writes and cleanup.');
 })().catch(error => { console.error(error); process.exitCode = 1; });

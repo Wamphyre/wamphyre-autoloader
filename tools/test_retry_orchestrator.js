@@ -110,6 +110,8 @@ function makePage(options = {}) {
     EMBEDDED_BINARIES: options.embeddedBinaries,
     fetch: async (path) => {
       fetchCalls.push(String(path));
+      if (options.elfFetchFailures && fetchCalls.length <= options.elfFetchFailures)
+        return { ok: false, arrayBuffer: async () => new ArrayBuffer(4) };
       if (options.elfFetch === 'fail') return { ok: false, arrayBuffer: async () => new ArrayBuffer(4) };
       if (options.elfFetch === 'reject') throw new Error('network error');
       if (options.elfFetch === 'garbage')
@@ -868,26 +870,70 @@ function runSuccessFlow(page) {
     assert.deepEqual(page.fetches(), []);
   }
 
-  // 35. A failed prefetch refuses the boot BEFORE the WebKit stage: no kernel
-  // contact, no retry countdown, and the display says what to do. Three
-  // attempts are made first, so a transient cache hiccup still boots.
+  // 35. A prefetch that still fails after all five attempts never reaches the
+  // WebKit stage, but it is not terminal: nothing touched the kernel, so it
+  // schedules the pre-kernel automatic retry with its visible countdown and
+  // spends one pre-kernel attempt.
   for (const mode of ['fail', 'reject', 'garbage']) {
     const page = makePage({ elfFetch: mode });
     // Each attempt waits on a timer, and the next fetch only starts once the
     // previous rejection has unwound: advance the fake clock and let the
     // promise chain run, one attempt per round.
-    for (let step = 0; step < 12 && !page.bootRefused(); step++) {
+    for (let step = 0; step < 20 && !page.bootRefused(); step++) {
       page.tick(1000);
       await new Promise(resolve => setImmediate(resolve));
     }
     await page.startup;
-    assert(page.bootRefused(), 'a broken ELF cache entry must refuse the boot for ' + mode);
-    assert.equal(page.fetches().length, 3, 'three attempts for ' + mode);
+    assert(page.bootRefused(), 'a broken ELF cache entry must stop boot for ' + mode);
+    assert.equal(page.fetches().length, 5, 'five attempts for ' + mode);
     assert.match(page.label(), /could not be loaded from the console cache/);
-    assert.equal(page.state(), 'error');
-    assert.equal(page.reloadCalls(), 0, 'a refusal must not schedule a reload');
+    assert.match(page.label(), /automatic retry 1 of 5/);
+    assert.equal(page.state(), 'retry');
+    assert.equal(page.preKernelRetries(), '1');
     assert.equal(page.retries(), null);
     assert.equal(page.kernelState(), null, 'nothing touched the kernel');
+    page.tick(6000);
+    assert.equal(page.reloadCalls(), 1, 'the failed prefetch must retry automatically for ' + mode);
+  }
+
+  // 35b. A transient cache hiccup is tolerated inside the same page: a later
+  // attempt succeeds, the boot proceeds, and no retry budget is spent.
+  {
+    const page = makePage({ elfFetchFailures: 2 });
+    let settled = false;
+    page.startup.then(() => { settled = true; });
+    for (let step = 0; step < 12 && !settled; step++) {
+      page.tick(1000);
+      await new Promise(resolve => setImmediate(resolve));
+    }
+    await page.startup;
+    assert.ifError(page.bootRefused());
+    assert.equal(page.fetches().length, 3, 'the third prefetch attempt must succeed');
+    assert.equal(page.payloadElfName(), 'wamphyre-autoload.elf');
+    assert.ok(page.payloadElf() instanceof ArrayBuffer);
+    assert.equal(page.preKernelRetries(), null);
+    assert.equal(page.kernelState(), null);
+  }
+
+  // 35c. With the pre-kernel retry budget exhausted, a failed prefetch is
+  // terminal and demands a manual relaunch instead of reloading forever.
+  {
+    const page = makePage({ elfFetch: 'fail' });
+    page.setPreKernelRetries(5);
+    for (let step = 0; step < 20 && !page.bootRefused(); step++) {
+      page.tick(1000);
+      await new Promise(resolve => setImmediate(resolve));
+    }
+    await page.startup;
+    assert(page.bootRefused());
+    assert.equal(page.fetches().length, 5);
+    assert.match(page.label(), /could not be loaded from the console cache/);
+    assert.match(page.label(), /pre-kernel retry is not available/);
+    assert.equal(page.state(), 'error');
+    assert.equal(page.preKernelRetries(), '5');
+    assert.equal(page.retries(), null);
+    page.tick(120000);
+    assert.equal(page.reloadCalls(), 0);
   }
 
   // 36. The dirty latch still refuses instantly, without spending a fetch.
@@ -898,5 +944,5 @@ function runSuccessFlow(page) {
     assert.deepEqual(page.fetches(), [], 'the latch fires before the prefetch');
   }
 
-  console.log('Retry orchestrator checks passed: clean failures auto-retry within budget, dirty failures demand a reboot, the pre-kernel watchdog recovers a wedged page, the kernel phase is never interrupted, the kernel-state latch gates every reload, a kernel-phase failure needs an explicit clean verdict to be retryable, the launch consent gate asks before anything runs, and an already-running loader after a failed hand-over tells the truth.');
+  console.log('Retry orchestrator checks passed: clean failures auto-retry within budget, dirty failures demand a reboot, the pre-kernel watchdog recovers a wedged page, the kernel phase is never interrupted, the kernel-state latch gates every reload, a kernel-phase failure needs an explicit clean verdict to be retryable, the launch consent gate asks before anything runs, a failed ELF prefetch retries through the pre-kernel budget, and an already-running loader after a failed hand-over tells the truth.');
 })().catch(error => { console.error(error); process.exitCode = 1; });

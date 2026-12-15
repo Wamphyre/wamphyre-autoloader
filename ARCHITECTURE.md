@@ -17,24 +17,28 @@ primitive and ROP worker, then runs this queue:
 
 1. `elfldr-check.js` connects to `127.0.0.1:9021` without sending data. If a loader
    accepts the connection, it requests `api.stopQueue()`, closes its socket, and
-   skips both remaining payloads. A refused connection is re-probed twice more
-   (400 ms apart) so a loader that is still starting up is not mistaken for a dead
-   one; re-running the kernel exploit over a live loader is the case the check
-   exists to prevent. It also receives the chain name as a payload argument; on
-   the relapse chain it mirrors upstream's `firstInterfaceAddress()` (via
-   `netgetiflist`) and stops with a precise, non-retryable reason when no network
-   interface carries an address, because Relapse's KASLR leak hard-fails there
-   and the attempt would be wasted. Poops works offline, so the poops chain never
-   asks. A refused connection after the short window allows the queue to
+   skips both remaining payloads. A refused connection is re-probed five more times
+   with growing delays (200/300/450/650/900 ms, ~2.5 s total) so a loader that is
+   still starting up is not mistaken for a dead one; re-running the kernel exploit
+   over a live loader is the case the check exists to prevent. It also receives
+   the chain name as a payload argument; on the relapse chain it mirrors upstream's
+   `firstInterfaceAddress()` (via `netgetiflist`) and waits about 6.5 s for an
+   address before stopping with a precise, non-retryable reason, because Relapse's
+   KASLR leak hard-fails there and the attempt would be wasted. Poops works
+   offline, so the poops chain never asks. A refused connection after the probe
+   window allows the queue to
    proceed; an unexpected probe or cleanup error stops it instead of retrying a
    kernel exploit blindly. No kernel access is required for this check.
 2. `poops.js` (or `relapse.js`) runs unmodified from the vendored upstream payload. It establishes
    kernel access and brings up elfldr/kexp itself on port 9021.
 3. `autoload.js` then stages the bundled ELF into an anonymous mapping and streams
-   it to elfldr in 64 KiB chunks. A failed chunk write is retried twice (250 ms
-   apart) before the transfer is called off, so a transient hiccup does not waste
-   the kernel exploit that just succeeded. It selects nothing: the page is
-   already built for one chain.
+   it to elfldr in 64 KiB chunks. It waits up to ~17.5 s for the loader with
+   exponential connect backoff (100 ms doubling to a 1 s cap), and a failed chunk
+   write is retried up to four tries (250/500/1000 ms apart) before the transfer
+   is called off, so a transient hiccup does not waste the kernel exploit that
+   just succeeded. The page-level ELF reference is released after the hand-off,
+   success or failure, to lower peak WebProcess memory. It selects nothing: the
+   page is already built for one chain.
 
 The payload queue runs in order: `[1/3] elfldr-check.js`, `[2/3] poops.js`
 (or `relapse.js`), then `[3/3] autoload.js`. Each payload runs directly in the page
@@ -264,7 +268,12 @@ stability hardening in the fork's copy:
 every payload send to elfldr carries a 30 s `SO_SNDTIMEO` (elfldr's
 exact-length `MSG_WAITALL` reads would otherwise let a stalled delivery block
 the chain forever, and the closing of a timed-out socket is what makes elfldr
-discard the truncated stream). The default chain no longer keeps the
+discard the truncated stream), and file/memory deliveries get three real
+attempts on fresh sockets with rewind and `EINTR` handling. The startup wait
+polls with a 100 ms→1 s 1.5× backoff for up to 28 s instead of a fixed 50×200 ms
+window. The default chain waits for elfldr to accept connections between
+launches (bounded at 5 s) instead of sleeping a fixed 5 s, and retries a failed
+hand-off after waiting for availability. The default chain no longer keeps the
 autoloader resident afterwards: the app-close ShadowMountPlus reload watchdog
 (retired in v0.7.0) existed for upstream issue #153, whose stale per-title
 state upstream fixed in 1.7beta7. The Byepervisor hypervisor unlock is vendored
@@ -328,10 +337,12 @@ The cache layout is:
 The chain pages do not embed the autoload ELF: `frontend/autoloader/app.js`
 (the builder's awaited startup script) prefetches the cached sibling before the
 WebKit stage and hands the bytes to `payloads/autoload.js`, because a network
-fetch issued after the kernel exploit never returns. A failed prefetch refuses
-the boot before anything runs, the same way the kernel-state latch does. The
-PC setup host pages still embed their installer ELF via `--embed` and skip the
-prefetch, since their copy is served inline.
+fetch issued after the kernel exploit never returns. The prefetch retries the
+cache read five times with growing delays (~6.5 s total); if it still fails,
+the boot is refused before the WebKit stage and the page uses the pre-kernel
+automatic retry budget with a visible countdown (exhausting that budget asks for
+a manual relaunch). The PC setup host pages still embed their installer ELF via
+`--embed` and skip the prefetch, since their copy is served inline.
 
 The pointer checks the marker before navigating, then sends the user to the chain
 page they chose, so partial cache downloads cannot start the app. The HTTP server
@@ -350,7 +361,7 @@ and updates with two app configurations, embedded resources, service errors,
 notifications, browser launch, foreground-user cleanup, long-log truncation and
 raw DEFLATE. Native ELF compilation still uses the PS5 SDK.
 
-`make test` runs the six offline suites. `tools/test_elfldr_check.js` drives the
+`make test` runs the seven offline suites. `tools/test_elfldr_check.js` drives the
 real check payload through the upstream queue, verifying accepted/refused sockets,
 the mid-startup probe window, the Relapse network preflight (including the poops
 chain never asking and the check stepping aside without the syscall stub),

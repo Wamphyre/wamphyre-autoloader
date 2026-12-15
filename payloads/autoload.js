@@ -7,6 +7,23 @@
 // process over.
 const NR = { SOCKET: 0x61, CONNECT: 0x62, WRITE: 4, CLOSE: 6, MMAP: 0x1dd, MUNMAP: 0x49 };
 
+// The exploit brings elfldr up itself, but a cold start can take a while.
+// Probe with exponential backoff (100 ms doubling to a 1 s cap) for ~17.5 s
+// instead of giving up after 5 s and wasting a successful kernel exploit.
+const CONNECT_ATTEMPTS = 21;
+const CONNECT_INITIAL_DELAY_MS = 100;
+const CONNECT_MAX_DELAY_MS = 1000;
+const WRITE_ATTEMPTS = 4;
+const WRITE_RETRY_DELAYS_MS = [250, 500, 1000];
+
+function sleep(ms) {
+  return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+function connectRetryDelay(attempt) {
+  return Math.min(CONNECT_MAX_DELAY_MS, CONNECT_INITIAL_DELAY_MS * Math.pow(2, attempt));
+}
+
 function failed(value) {
   return (value.low | 0) === -1;
 }
@@ -78,6 +95,17 @@ function prefetchedElfBytes(elfName) {
   }
 }
 
+// Drop the page-level references once the hand-off is over (success or
+// failure) so the ~13 MB buffer can be collected instead of staying pinned in
+// the WebProcess heap for the rest of the session.
+function releasePrefetchedElf() {
+  try {
+    if (typeof window === "undefined") return;
+    window.WAMP_PAYLOAD_BYTES = null;
+    window.WAMP_PAYLOAD_NAME = null;
+  } catch (error) {}
+}
+
 async function loadElf(api) {
   const elfName = (api && Array.isArray(api.args) && api.args[0]) || "autoload.elf";
   let bytes = prefetchedElfBytes(elfName);
@@ -111,35 +139,48 @@ async function loadElf(api) {
 }
 
 return async function (api) {
-  // Payload three of three, so the exploit has already run. If it did not publish
-  // kernel access then nothing was achieved and no ELF should be sent.
-  if (!api.krw) throw new Error("The exploit did not complete; no ELF was sent.");
-
-  const elf = await loadElf(api);
-  await api.log("Autoload: staging " + elf.name + " (" + elf.size + " bytes, " +
-    (elf.mapped ? "mapped copy" : "zero-copy") + ")...", "info");
+  let elf = null;
   let fd = -1;
   try {
-    // The exploit brings elfldr up itself; give it a moment to start listening.
-    for (let attempt = 0; attempt < 50; attempt++) {
-      fd = await connect(api);
+    // Payload three of three, so the exploit has already run. If it did not publish
+    // kernel access then nothing was achieved and no ELF should be sent.
+    if (!api.krw) throw new Error("The exploit did not complete; no ELF was sent.");
+
+    elf = await loadElf(api);
+    await api.log("Autoload: staging " + elf.name + " (" + elf.size + " bytes, " +
+      (elf.mapped ? "mapped copy" : "zero-copy") + ")...", "info");
+
+    // Wait for elfldr to start listening with a generous exponential backoff.
+    for (let attempt = 0; attempt < CONNECT_ATTEMPTS; attempt++) {
+      try {
+        fd = await connect(api);
+      } catch (error) {
+        fd = -1;
+      }
       if (fd >= 0) break;
-      await new Promise(resolve => setTimeout(resolve, 100));
+      if (attempt < CONNECT_ATTEMPTS - 1)
+        await sleep(connectRetryDelay(attempt));
     }
     if (fd < 0) throw new Error("The ELF loader did not start on port 9021.");
+
     let sent = 0;
     while (sent < elf.size) {
       const want = Math.min(0x10000, elf.size - sent);
       // A short write is normal and simply continues; a failed one is retried
-      // briefly before the transfer is called off, so a transient hiccup on
-      // the loader's socket does not waste the kernel exploit that just
-      // succeeded to get this far.
+      // with escalating waits (and connection intact) before the transfer is
+      // called off, so a transient hiccup on the loader's socket does not
+      // waste the kernel exploit that just succeeded to get this far.
       let count = -1;
-      for (let attempt = 0; attempt < 3; attempt++) {
-        const result = await api.chain.syscall(NR.WRITE, fd, elf.base.add32(sent), want);
-        count = result.low | 0;
-        if (count > 0 && count <= want) break;
-        if (attempt < 2) await new Promise(resolve => setTimeout(resolve, 250));
+      for (let attempt = 0; attempt < WRITE_ATTEMPTS; attempt++) {
+        try {
+          const result = await api.chain.syscall(NR.WRITE, fd, elf.base.add32(sent), want);
+          count = result.low | 0;
+          if (count > 0 && count <= want) break;
+        } catch (error) {
+          count = -1;
+        }
+        if (attempt < WRITE_ATTEMPTS - 1)
+          await sleep(WRITE_RETRY_DELAYS_MS[attempt]);
       }
       if (count <= 0 || count > want) throw new Error("ELF transfer failed after " + sent + " bytes.");
       sent += count;
@@ -149,7 +190,12 @@ return async function (api) {
     try {
       if (fd >= 0) await api.chain.syscall(NR.CLOSE, fd);
     } finally {
-      if (elf.mapped) await api.chain.syscall(NR.MUNMAP, elf.base, elf.mapped);
+      try {
+        if (elf && elf.mapped) await api.chain.syscall(NR.MUNMAP, elf.base, elf.mapped);
+      } finally {
+        if (elf) elf.bytes = null;
+        releasePrefetchedElf();
+      }
     }
   }
 };

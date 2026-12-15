@@ -20,8 +20,15 @@ int launch_elf_from_file(const char *path);
 int launch_elf_from_memory(const uint8_t *data, size_t len);
 
 /**
- * Poll port 9021 until elfldr is ready to accept connections.
- * Tries ELFLDR_WAIT_RETRIES times with ELFLDR_WAIT_DELAY_US between each.
+ * Poll port 9021 until elfldr is ready to accept connections, or timeout_ms
+ * elapses. Polling backs off from ELFLDR_WAIT_INITIAL_MS to
+ * ELFLDR_WAIT_MAX_MS.
+ * @return 0 if elfldr is ready, -1 if timed out.
+ */
+int wait_for_elfldr_timeout(unsigned int timeout_ms);
+
+/**
+ * Poll port 9021 until elfldr is ready, up to ELFLDR_WAIT_TIMEOUT_MS.
  * @return 0 if elfldr is ready, -1 if timed out.
  */
 int wait_for_elfldr(void);

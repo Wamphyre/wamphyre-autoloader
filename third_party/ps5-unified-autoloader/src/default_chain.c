@@ -3,8 +3,10 @@
  *
  * Runs when no autoload.txt exists: ensure etaHEN has a config (built-in
  * FTP on port 1337, FPS meter off — an existing config is never touched),
- * launch kstuff-ng v1.04, ShadowMountPlus and etaHEN with a fixed delay
- * between them, then start Payload Manager as the manager UI.
+ * launch kstuff-ng v1.04, ShadowMountPlus and etaHEN, then start Payload
+ * Manager as the manager UI. Spacing between launches is driven by elfldr
+ * availability with a ceiling instead of a blind 5 s sleep, and a failed
+ * hand-off is retried after waiting for the loader to answer again.
  */
 
 #include "default_chain.h"
@@ -60,6 +62,47 @@ static int ensure_etahen_config(void) {
 }
 
 /* -----------------------------------------------------------------------
+ * wait_for_available
+ *
+ * Wait for elfldr to accept connections again, bounded by
+ * DEFAULT_CHAIN_READY_TIMEOUT_MS. Returns 0 as soon as it answers.
+ * ----------------------------------------------------------------------- */
+static int wait_for_available(const char *stage) {
+    if (wait_for_elfldr_timeout(DEFAULT_CHAIN_READY_TIMEOUT_MS) == 0)
+        return 0;
+    printf("[autoloader] elfldr did not answer again after %s\n", stage);
+    fflush(stdout);
+    return -1;
+}
+
+/* -----------------------------------------------------------------------
+ * launch_chain_payload
+ *
+ * Retry a payload hand-off after waiting for elfldr availability. The
+ * launcher already retries transient send/connect failures internally; this
+ * outer retry covers a loader that stopped answering for longer.
+ * ----------------------------------------------------------------------- */
+static int launch_chain_payload(const char *name, const uint8_t *data,
+                                unsigned int len) {
+    for (int attempt = 1; attempt <= DEFAULT_CHAIN_LAUNCH_ATTEMPTS; attempt++) {
+        if (launch_elf_from_memory(data, len) == 0)
+            return 0;
+
+        printf("[autoloader] launch failed for %s (attempt %d/%d)\n",
+               name, attempt, DEFAULT_CHAIN_LAUNCH_ATTEMPTS);
+        fflush(stdout);
+
+        if (attempt < DEFAULT_CHAIN_LAUNCH_ATTEMPTS) {
+            usleep(DEFAULT_CHAIN_RETRY_DELAY_MS * 1000);
+            if (wait_for_available(name) != 0)
+                printf("[autoloader] elfldr still unavailable before retrying %s\n", name);
+            fflush(stdout);
+        }
+    }
+    return -1;
+}
+
+/* -----------------------------------------------------------------------
  * run_default_chain
  * ----------------------------------------------------------------------- */
 int run_default_chain(void) {
@@ -88,21 +131,24 @@ int run_default_chain(void) {
     int errors = 0;
     for (size_t i = 0; i < sizeof(chain) / sizeof(chain[0]); i++) {
         autoloader_notify("Launching: %s", chain[i].name);
-        if (launch_elf_from_memory(chain[i].data, chain[i].len) != 0) {
+        if (launch_chain_payload(chain[i].name, chain[i].data, chain[i].len) != 0) {
             autoloader_notify("Failed to launch: %s", chain[i].name);
             errors++;
         }
 
-        /* Give the payload time to settle before the next one starts —
-         * the same spacing a user's own !5000 autoload lines provide. */
-        usleep(DEFAULT_CHAIN_DELAY_MS * 1000);
+        /* Wait for elfldr to be available again instead of sleeping a fixed
+         * 5 s: this returns as soon as the loader answers and caps the wait
+         * when it does not. */
+        if (wait_for_available(chain[i].name) != 0) {
+            autoloader_notify("Warning: elfldr is not responding after %s", chain[i].name);
+        }
     }
 
     /* The chain ends where the old fallback began: Payload Manager stays
      * available as the manager UI for everything the chain does not own. */
     printf("[autoloader] Starting Payload Manager...\n");
     fflush(stdout);
-    if (launch_elf_from_memory(pldmgr_elf, pldmgr_elf_len) != 0) {
+    if (launch_chain_payload("Payload Manager", pldmgr_elf, pldmgr_elf_len) != 0) {
         autoloader_notify("ERROR: failed to launch Payload Manager");
         printf("[autoloader] ERROR: failed to launch pldmgr\n");
         fflush(stdout);

@@ -74,6 +74,9 @@ static const char * const AUTOKILL_EBOOT_TITLE_IDS[] = {
 /* WebKit web process name */
 #define BROWSER_PROCESS      "SceNKWebProcess"
 
-/* How long to poll for elfldr readiness before giving up */
-#define ELFLDR_WAIT_RETRIES  50
-#define ELFLDR_WAIT_DELAY_US 200000   /* 200 ms */
+/* How long to poll for elfldr readiness before giving up. Polling starts
+ * fast and grows by 1.5x (ELFLDR_WAIT_INITIAL_MS up to
+ * ELFLDR_WAIT_MAX_MS), covering ~28 s instead of the old fixed 10 s. */
+#define ELFLDR_WAIT_TIMEOUT_MS 28000
+#define ELFLDR_WAIT_INITIAL_MS 100
+#define ELFLDR_WAIT_MAX_MS    1000

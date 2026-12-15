@@ -2,6 +2,60 @@
 
 All notable changes to this project will be documented in this file.
 
+## [v0.8.4] - 2026-12-15
+
+### Updated loader
+
+* **ps5-elfldr updated to v0.28 (`8e1af35`).** The vendored sources and
+  pinned release asset moved from v0.26 (`bb1e117`) to v0.28. The loader now
+  enables the debug/security flags needed for ptrace itself and uses
+  breakpoint helpers to stop just after `sys_dynlib_process_needed_and_relocate`
+  and just before `main()`, using firmware-specific offsets (58 on older
+  firmware, 63 on 14.00+) instead of repeatedly issuing the relocation syscall.
+
+### Reliability and timing
+
+* **Longer, adaptive wait windows before declaring a stage dead.**
+  * `payloads/autoload.js` keeps connecting to elfldr for ~17.5 s with
+    exponential backoff (100 ms doubling to a 1 s cap) instead of 50 fixed
+    100 ms polls (~5 s), and retries failed chunk writes up to four times with
+    250/500/1000 ms delays while catching syscall errors.
+  * `payloads/elfldr-check.js` probes the loader six times over ~2.5 s with
+    growing delays (200/300/450/650/900 ms) instead of two fixed 300 ms retries,
+    so a slow-starting loader is still caught before the kernel exploit; the
+    Relapse network preflight re-checks for ~6.5 s (was five checks 400 ms
+    apart).
+  * The native launcher polls elfldr for up to 28 s with a 100 ms→1 s 1.5×
+    backoff, and the prefetch in `frontend/autoloader/app.js` reads the
+    cached ELF up to five times with 500/1000/2000/3000 ms delays (~6.5 s).
+* **Real delivery retries in the native launcher.** `launch_elf_from_file`
+  and `launch_elf_from_memory` now make three real attempts on fresh
+  sockets, rewinding files to byte zero, retrying interrupted `send()` calls,
+  ignoring `SIGPIPE`, and logging the actual error. The existing 30 s send
+  timeout closes a stalled socket so elfldr discards the truncated stream before
+  the next attempt.
+* **Default chain waits for availability instead of a fixed 5 s sleep.** After
+  each payload the autoloader waits until elfldr accepts connections again
+  (bounded at 5 s), and a failed hand-off is retried after waiting for the
+  loader. This removes the blind ~15 s spacing while still bounding a busy or
+  wedged loader.
+* **A failed ELF prefetch now recovers through the pre-kernel retry budget.**
+  Nothing has touched the kernel when the cached ELF cannot be read, so after
+  all five attempts the page schedules the normal pre-kernel automatic reload
+  with its visible countdown instead of stopping at a terminal error. Exhausting
+  the five pre-kernel retries still asks for a manual relaunch, and the boot is
+  still refused before the WebKit stage.
+* **Prefetched ELF memory is released after hand-off.** `payloads/autoload.js`
+  clears `window.WAMP_PAYLOAD_BYTES` and `window.WAMP_PAYLOAD_NAME` in
+  its cleanup path (success or failure) after the transfer finishes, lowering
+  peak WebProcess memory during the session.
+
+### Tests
+
+* Updated the ELF-hand-off, loader-check and retry-orchestrator suites for the
+  adaptive schedules, write retries, prefetched-memory release and pre-kernel
+  prefetch retry behavior.
+
 ## [v0.8.3] - 2026-12-11
 
 ### Default payload chain

@@ -18,6 +18,7 @@
 #include "launcher.h"
 #include "notification.h"
 
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -200,6 +201,10 @@ static void run_autoload_sequence(const char *config_path) {
  * main
  * ----------------------------------------------------------------------- */
 int main(void) {
+    /* A payload socket that elfldr closes early must not kill the autoloader
+     * through SIGPIPE: the launcher retries the delivery on a fresh socket. */
+    signal(SIGPIPE, SIG_IGN);
+
     printf("[autoloader] ps5-autoloader v" AUTOLOADER_VERSION " (" __DATE__ " " __TIME__ ") starting\n");
     fflush(stdout);
 

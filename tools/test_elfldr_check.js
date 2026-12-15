@@ -5,6 +5,17 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const source = fs.readFileSync('payloads/elfldr-check.js', 'utf8');
 
+// The payloads' adaptive waits are sub-second timers, while the queue's
+// per-payload deadline is minutes. Collapse only the short waits so this
+// suite stays fast without disabling the runner's deadline behaviour.
+const realSetTimeout = globalThis.setTimeout;
+let recordedWaits = null;
+globalThis.setTimeout = (fn, ms, ...args) => {
+  const short = typeof ms === 'number' && ms > 0 && ms < 600000;
+  if (short && recordedWaits) recordedWaits.push(ms);
+  return realSetTimeout(fn, short ? 0 : ms, ...args);
+};
+
 function pointer(low) {
   return { low: low >>> 0, hi: low < 0 ? 0xffffffff : 0,
     add32(n) { return pointer(this.low + n); } };
@@ -16,6 +27,7 @@ function pointer(low) {
 
   async function run(options = {}) {
     const memory = new Map(), calls = [], logs = [];
+    recordedWaits = [];
     let next = 0x20000000;
     let connects = 0;
     globalThis.window = globalThis;
@@ -72,7 +84,8 @@ function pointer(low) {
         await api.log('autoload marker');
       };` },
     ] });
-    return { summary, calls, text: logs.map(log => log.message).join('\n') };
+    return { summary, calls, waits: recordedWaits.slice(),
+      text: logs.map(log => log.message).join('\n') };
   }
 
   // A successful TCP connect stops both following payloads, sends nothing, and
@@ -96,8 +109,10 @@ function pointer(low) {
   assert.equal(absent.summary.failed, 0);
   assert(!absent.summary.stopped);
   assert(absent.text.indexOf('kernel marker') < absent.text.indexOf('autoload marker'));
-  assert.deepEqual(absent.calls.map(call => call.nr),
-    [0x61, 0x62, 6, 0x61, 0x62, 6]);
+  const probeCalls = Array.from({ length: 6 }, () => [0x61, 0x62, 6]).flat();
+  assert.deepEqual(absent.calls.map(call => call.nr), probeCalls);
+  assert.deepEqual(absent.waits, [200, 300, 450, 650, 900],
+    'the preflight probe uses the growing delay schedule');
 
   // A loader that is mid-startup accepts within the probe window: the queue
   // stops instead of re-running the kernel exploit over a live loader.
@@ -110,14 +125,21 @@ function pointer(low) {
   assert(!late.text.includes('autoload marker'));
   assert.deepEqual(late.calls.map(call => call.nr), [0x61, 0x62, 6, 0x61, 0x62, 6]);
 
+  // A loader that shows up on the last probe is still detected (the whole
+  // window is ~2.5 s / 6 probes), so a slow startup is not double-exploited.
+  const lastChance = await run({ listenAfter: 6 });
+  assert.equal(lastChance.summary.stopped, true);
+  assert.equal(lastChance.summary.run, 1);
+  assert.equal(lastChance.summary.skipped, 2);
+  assert.deepEqual(lastChance.calls.map(call => call.nr), probeCalls);
+
   // A loader that never appears inside the window behaves exactly like an
   // absent one: the window is short and then the queue proceeds.
-  const never = await run({ listenAfter: 4 });
+  const never = await run({ listenAfter: 7 });
   assert.equal(never.summary.run, 3);
   assert.equal(never.summary.failed, 0);
   assert(!never.summary.stopped);
-  assert.deepEqual(never.calls.map(call => call.nr),
-    [0x61, 0x62, 6, 0x61, 0x62, 6]);
+  assert.deepEqual(never.calls.map(call => call.nr), probeCalls);
 
   // Relapse chain: no interface with an address means a precise, non-retryable
   // stop before the kernel payload ever runs.
@@ -139,8 +161,12 @@ function pointer(low) {
   });
   assert.equal(zeroNet.summary.stopped, true);
   assert(!zeroNet.text.includes('kernel marker'));
-  assert.equal(zeroNet.calls.filter(call => call.nr === 0x7d).length, 10,
+  assert.equal(zeroNet.calls.filter(call => call.nr === 0x7d).length, 20,
     'an interface without an address must be re-checked within the wait window');
+  assert.deepEqual(zeroNet.waits,
+    [200, 300, 450, 650, 900, 250, 350, 450, 600, 800, 1000, 1000, 1000, 1000],
+    'the probe window is followed by the ~6.5 s Relapse network wait');
+  assert(zeroNet.text.includes('waiting up to 6.5s for one'), 'the log announces the widened window');
 
   // Relapse chain: an interface carrying an address lets the queue proceed.
   const withNet = await run({
@@ -181,5 +207,6 @@ function pointer(low) {
     assert(!result.text.includes('autoload marker'));
     assert.equal(result.calls.filter(call => call.nr === 6).length, options.socketFails ? 0 : 1);
   }
-  console.log('ELF loader check passed: accepted sockets stop the queue; refused sockets continue after a short probe window; a mid-startup loader is detected; no data sent; descriptors closed; unexpected failures stop safely.');
+  globalThis.setTimeout = realSetTimeout;
+  console.log('ELF loader check passed: accepted sockets stop the queue; refused sockets continue after an adaptive ~2.5 s probe window; a mid-startup loader is detected; Relapse waits ~6.5 s for an address; no data sent; descriptors closed; unexpected failures stop safely.');
 })().catch(error => { console.error(error); process.exitCode = 1; });

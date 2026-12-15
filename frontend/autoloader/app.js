@@ -231,8 +231,11 @@ if (canStore) {
 // never returns); the hand-off near the end of this file awaits it and refuses
 // the boot on failure. Pages that embed the ELF (the PC setup host) serve it
 // inline after the exploit and skip this entirely.
-var ELF_FETCH_ATTEMPTS = 3;
-var ELF_FETCH_RETRY_MS = 800;
+var ELF_FETCH_ATTEMPTS = 5;
+// Growing waits between cache reads: a console that just woke up or is still
+// filling its AppCache gets several seconds to recover before the page gives
+// up and spends a pre-kernel reload instead.
+var ELF_FETCH_RETRY_DELAYS_MS = [500, 1000, 2000, 3000];
 
 function autoloadElfName() {
   try {
@@ -271,7 +274,8 @@ async function prefetchElfBytes(name) {
     } catch (error) {}
     if (attempt < ELF_FETCH_ATTEMPTS) {
       if (!terminal) update(0, 'Loading the payload ELF (' + attempt + '/' + ELF_FETCH_ATTEMPTS + ')...');
-      await new Promise(function (resolve) { setTimeout(resolve, ELF_FETCH_RETRY_MS); });
+      var waitMs = ELF_FETCH_RETRY_DELAYS_MS[Math.min(attempt - 1, ELF_FETCH_RETRY_DELAYS_MS.length - 1)];
+      await new Promise(function (resolve) { setTimeout(resolve, waitMs); });
     }
   }
   return null;
@@ -466,14 +470,15 @@ function markSuccess() {
 // Arm a reload against one of the two session budgets. 'pre' (nothing has
 // touched the kernel yet) and 'kernel' are counted separately so a heap or
 // renderer stall can never spend the retries a kernel-phase failure needs.
-function armReload(kind, key, max, seconds) {
+function armReload(kind, key, max, seconds, reason) {
   if (reloadTimer !== null) return;
   var used = kind === 'pre' ? preKernelRetriesUsed() : retriesUsed();
   var attempt = used + 1;
   if (!canStore || attempt > max) {
     cancelReload();
     update(percent, kind === 'pre'
-      ? 'Automatic pre-kernel retry is not available. Reload the page to try again.'
+      ? (reason ? reason + '. ' : '') +
+        'Automatic pre-kernel retry is not available. Reload the page to try again.'
       : 'Automatic retry is not available. Reload the page to try again' +
         (dirty ? ' after rebooting the console.' : '.'), 'error');
     return;
@@ -485,11 +490,9 @@ function armReload(kind, key, max, seconds) {
   function announce() {
     var left = Math.ceil((countdownEnd - Date.now()) / 1000);
     if (left > 0) {
-      update(percent, kind === 'pre'
-        ? 'Pre-kernel failure - automatic retry ' + attempt +
-          ' of ' + max + ' in ' + left + 's...'
-        : 'Clean failure - automatic retry ' + attempt +
-          ' of ' + max + ' in ' + left + 's...', 'retry');
+      var why = reason || (kind === 'pre' ? 'Pre-kernel failure' : 'Clean failure');
+      update(percent, why + ' - automatic retry ' + attempt +
+        ' of ' + max + ' in ' + left + 's...', 'retry');
       return true;
     }
     return false;
@@ -521,8 +524,8 @@ function scheduleReload(seconds) {
     schedulePreKernelReload(seconds);
 }
 
-function schedulePreKernelReload(seconds) {
-  armReload('pre', PREKERNEL_KEY, MAX_PREKERNEL_RETRIES, seconds);
+function schedulePreKernelReload(seconds, reason) {
+  armReload('pre', PREKERNEL_KEY, MAX_PREKERNEL_RETRIES, seconds, reason);
 }
 
 function nextBackoff() {
@@ -771,9 +774,12 @@ observer.observe(output, { childList: true, subtree: true, characterData: true, 
 if (elfFetchPromise) {
   var elfBuffer = await elfFetchPromise;
   if (!elfBuffer) {
-    update(0, 'The payload ELF could not be loaded from the console cache. Nothing has run. ' +
-      'Relaunch the autoloader; if it keeps failing, run the installer from the PC host ' +
-      'once to rebuild the cache.', 'error');
+    // The cache read failed after all retries. Nothing has touched the kernel
+    // or the WebKit stage yet, so the safe recovery is a fresh page load with
+    // its own pre-kernel retry budget (and a visible countdown) instead of a
+    // terminal error that asks the user to relaunch by hand.
+    var prefetchReason = 'The payload ELF could not be loaded from the console cache';
+    schedulePreKernelReload(nextBackoff(), prefetchReason);
     throw new Error('payload ELF prefetch failed: ' + elfName);
   }
   window.WAMP_PAYLOAD_NAME = elfName;
