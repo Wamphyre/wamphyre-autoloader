@@ -2,6 +2,21 @@
 
 All notable changes to this project will be documented in this file.
 
+## [v0.8.5] - 2026-12-16
+
+### Fixed
+
+* **Restored the 5 s settle delay between default-chain payloads.** v0.8.4
+  replaced the fixed delay with a TCP connect probe to elfldr. That probe
+  succeeds as soon as elfldr's listening socket accepts the connection into
+  its backlog, even while the payload just spawned is still initializing, so
+  kstuff-ng, ShadowMountPlus, etaHEN and Payload Manager were launched almost
+  back-to-back and the console crashed every time payload loading began. The
+  fixed `DEFAULT_CHAIN_DELAY_MS` (5000 ms) spacing is back; resolved
+  `sys_dynlib_process_needed_and_relocate`, elfldr v0.28, the launcher retries
+  and the availability wait on failed hand-offs remain in place.
+* Bumped the embedded unified autoloader version to 0.1.6.
+
 ## [v0.8.4] - 2026-12-15
 
 ### Updated loader

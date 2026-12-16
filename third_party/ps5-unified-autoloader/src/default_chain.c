@@ -4,9 +4,9 @@
  * Runs when no autoload.txt exists: ensure etaHEN has a config (built-in
  * FTP on port 1337, FPS meter off — an existing config is never touched),
  * launch kstuff-ng v1.04, ShadowMountPlus and etaHEN, then start Payload
- * Manager as the manager UI. Spacing between launches is driven by elfldr
- * availability with a ceiling instead of a blind 5 s sleep, and a failed
- * hand-off is retried after waiting for the loader to answer again.
+ * Manager as the manager UI. A fixed 5 s settle delay separates launches so
+ * kernel-level payloads can finish patching before the next one starts, and a
+ * failed hand-off is retried after waiting for the loader to answer again.
  */
 
 #include "default_chain.h"
@@ -136,12 +136,12 @@ int run_default_chain(void) {
             errors++;
         }
 
-        /* Wait for elfldr to be available again instead of sleeping a fixed
-         * 5 s: this returns as soon as the loader answers and caps the wait
-         * when it does not. */
-        if (wait_for_available(chain[i].name) != 0) {
-            autoloader_notify("Warning: elfldr is not responding after %s", chain[i].name);
-        }
+        /* Keep the fixed 5 s settle delay between payloads. Returning as
+         * soon as elfldr's listening socket accepts a probe connection is not
+         * equivalent: the listener is already up while the payload just
+         * spawned is still initializing, which makes kstuff, ShadowMountPlus
+         * and etaHEN launch back-to-back and crash the console. */
+        usleep(DEFAULT_CHAIN_DELAY_MS * 1000);
     }
 
     /* The chain ends where the old fallback began: Payload Manager stays

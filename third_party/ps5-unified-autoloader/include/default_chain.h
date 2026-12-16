@@ -32,9 +32,15 @@ extern const unsigned int etahen_config_ini_len;
 extern const uint8_t pldmgr_elf[];
 extern const unsigned int pldmgr_elf_len;
 
-/* Ceiling for waiting until elfldr accepts connections again after a
- * payload launch. The wait returns as soon as the port answers instead of
- * sleeping a fixed 5 s after every payload. */
+/* Delay between consecutive default-chain launches, in milliseconds.
+ * Kernel-level payloads need time to finish patching before the next one
+ * starts, the same spacing a user's own !5000 autoload lines give. A TCP
+ * connect probe is not a substitute: elfldr's listening socket accepts into
+ * its backlog even while a just-spawned payload is still initializing. */
+#define DEFAULT_CHAIN_DELAY_MS 5000
+
+/* Ceiling for waiting until elfldr accepts connections again when retrying
+ * a failed hand-off. */
 #define DEFAULT_CHAIN_READY_TIMEOUT_MS 5000
 
 /* Retry a failed chain hand-off after waiting for elfldr availability.

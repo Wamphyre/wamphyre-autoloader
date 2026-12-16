@@ -9,7 +9,7 @@
 
 **It just works, every time you boot.** Launch the app and walk away: the WebKit and kernel exploits run, and then your payloads load by themselves — no config files, no USB sticks, no PC, no internet. A fresh console goes straight to a working setup.
 
-**Nothing to configure by default.** With no `autoload.txt` anywhere, the autoloader boots a built-in chain, waiting for elfldr to accept connections again between steps (up to 5 seconds):
+**Nothing to configure by default.** With no `autoload.txt` anywhere, the autoloader boots a built-in chain, leaving 5 seconds between steps so each payload can finish initializing:
 
 1. **[kstuff-ng](https://github.com/EchoStretch/kstuff-ng) v1.04** — EchoStretch's new kstuff design (native fPKG support for firmware 12.00–13.60), vendored in this repository like etaHEN
 2. **ShadowMountPlus** — always the latest release from [drakmor/ShadowMountPlus](https://github.com/drakmor/ShadowMountPlus), built in at build time

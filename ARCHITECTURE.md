@@ -271,10 +271,11 @@ the chain forever, and the closing of a timed-out socket is what makes elfldr
 discard the truncated stream), and file/memory deliveries get three real
 attempts on fresh sockets with rewind and `EINTR` handling. The startup wait
 polls with a 100 ms→1 s 1.5× backoff for up to 28 s instead of a fixed 50×200 ms
-window. The default chain waits for elfldr to accept connections between
-launches (bounded at 5 s) instead of sleeping a fixed 5 s, and retries a failed
-hand-off after waiting for availability. The default chain no longer keeps the
-autoloader resident afterwards: the app-close ShadowMountPlus reload watchdog
+window. The default chain keeps the fixed 5 s settle delay between launches
+(kernel-level payloads need time to finish patching before the next one
+starts) and retries a failed hand-off after waiting for elfldr availability.
+The default chain no longer keeps the autoloader resident afterwards: the
+app-close ShadowMountPlus reload watchdog
 (retired in v0.7.0) existed for upstream issue #153, whose stale per-title
 state upstream fixed in 1.7beta7. The Byepervisor hypervisor unlock is vendored
 as source at `third_party/byepervisor-reborn/` but is **not part of the
